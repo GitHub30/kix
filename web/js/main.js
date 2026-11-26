@@ -573,7 +573,9 @@ class KixApp {
   _registerServiceWorker() {
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+        const reg = () => navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+        if ('requestIdleCallback' in window) requestIdleCallback(reg, { timeout: 2500 });
+        else setTimeout(reg, 1200);
       });
     }
   }
