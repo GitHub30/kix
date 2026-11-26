@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://github30.github.io/kix/sitemap.xml

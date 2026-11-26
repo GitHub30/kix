@@ -1,0 +1,13 @@
+# Rust build artifacts
+rust-engine/target/
+
+# Generated production bundle (built fresh by GitHub Actions)
+dist/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

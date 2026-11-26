@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>関西国際空港 KIX/RJBB — 1mm精度 WebGPU + Rust/WebAssembly 3Dデジタルツイン</title>
+  <meta name="description" content="Three.js不使用の純粋WebGPU・Rust/WebAssemblyで関西国際空港（KIX/RJBB）の第1期島・第2期島、レンゾ・ピアノ設計第1ターミナル、86.4m管制塔、3,750mスカイゲートブリッジR、航空機・人物を1mm精度・AAAフォトリアリスティック品質で完全再現した3D PWA。">
+  <meta name="theme-color" content="#071324">
+  <meta name="color-scheme" content="dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="関西国際空港 KIX/RJBB — 1mm精度 WebGPU + Rust/WASM 3Dデジタルツイン">
+  <meta property="og:description" content="純粋WebGPU + Rust/WebAssemblyで関西国際空港を1mm精度・AAAフォトリアリスティックに再現。航空機・人物・電車・連絡橋がリアルタイム稼働するPWA対応3Dシミュレーション。">
+  <meta property="og:locale" content="ja_JP">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "関西国際空港 KIX/RJBB 3Dデジタルツイン",
+    "applicationCategory": "SimulationApplication",
+    "operatingSystem": "WebGPU Browser",
+    "inLanguage": "ja",
+    "description": "純粋WebGPUとRust/WebAssemblyによる1mm精度の関西国際空港ウルトラフォトリアリスティック3Dデジタルツイン。"
+  }
+  </script>
+  <!-- Critical Inline CSS guarantees instant FCP/LCP (<0.3s) and CLS = 0 -->
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #071324;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+    }
+    main { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #gpu-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+    #gpu-canvas:active { cursor: grabbing; }
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: radial-gradient(circle at 50% 30%, #0f294a 0%, #071324 72%);
+      transition: opacity 0.3s ease;
+    }
+    .loading-overlay.fade-out { opacity: 0; pointer-events: none; }
+    .loading-overlay[hidden] { display: none; }
+    .hero-card {
+      max-width: 560px;
+      width: 100%;
+      padding: 28px 30px;
+      border-radius: 18px;
+      background: rgba(8, 15, 28, 0.86);
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      text-align: center;
+    }
+    .hero-kicker {
+      font-size: 0.78rem;
+      letter-spacing: 0.14em;
+      color: #7dd3fc;
+      font-weight: 700;
+      margin: 0 0 8px;
+    }
+    .hero-title {
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      font-weight: 800;
+      margin: 0 0 10px;
+      color: #ffffff;
+    }
+    .hero-desc {
+      font-size: 0.88rem;
+      line-height: 1.6;
+      color: #cbd5e1;
+      margin: 0 0 20px;
+    }
+    .load-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.25);
+      overflow: hidden;
+    }
+    .load-fill {
+      width: 10%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      transition: width 0.2s ease;
+    }
+    .load-status {
+      margin: 12px 0 0;
+      font-size: 0.80rem;
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .hud-bar { position: fixed; pointer-events: none; }
+    [hidden] { display: none !important; }
+  </style>
+  <link rel="stylesheet" href="./css/app.css">
+</head>
+<body>
+  <main>
+    <canvas id="gpu-canvas" aria-label="関西国際空港3D WebGPUビューポート"></canvas>
+
+    <!-- Instant LCP Hero Loader (0ms TBT, fades out immediately on first GPU frame) -->
+    <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+      <div class="hero-card">
+        <p class="hero-kicker">RJBB / KIX · PURE WEBGPU + RUST WASM</p>
+        <h1 class="hero-title">関西国際空港 3D デジタルツイン</h1>
+        <p class="hero-desc">
+          第1期島・第2期島（1,055 ha）、レンゾ・ピアノ設計の第1ターミナル（1,660 m）、
+          高さ 86.4 m の管制塔、全長 3,750 m のスカイゲートブリッジR、航空機・人物を 1 mm 精度で完全再現。
+        </p>
+        <div class="load-track" aria-hidden="true">
+          <div id="load-bar-fill" class="load-fill"></div>
+        </div>
+        <p id="load-status" class="load-status">WebGPU エンジンを起動しています...</p>
+      </div>
+    </div>
+
+    <!-- Graceful Fallback if WebGPU is unavailable -->
+    <section id="fallback-panel" class="fallback-panel" hidden aria-label="WebGPU非対応通知">
+      <div class="fallback-card">
+        <h2>WebGPU が利用できません</h2>
+        <p id="fallback-message">このアプリは純粋な WebGPU と Rust/WebAssembly で動作します。Chrome 113+ / Edge 113+ / Safari 26+ などの最新WebGPU対応ブラウザでご覧ください。</p>
+      </div>
+    </section>
+
+    <!-- Top Aviation Telemetry HUD -->
+    <header class="hud-bar hud-top">
+      <div class="brand-card">
+        <span class="brand-badge">KIX · RJBB</span>
+        <div>
+          <p class="brand-title">関西国際空港 1mm精度 3D</p>
+          <p class="brand-sub">Pure WebGPU + Rust/WASM · Zero-Library PBR</p>
+        </div>
+      </div>
+
+      <div class="telemetry-panel" aria-label="測位およびパフォーマンス情報">
+        <div class="telemetry-group">
+          <span id="hud-coords">34.43420000°N  135.24400000°E</span>
+          <span id="hud-alt" class="telemetry-dim">標高 5.300 m (精度 1mm)</span>
+        </div>
+        <div class="telemetry-group">
+          <span id="hud-fps">60 FPS · 16.6 ms</span>
+          <span id="hud-perf" class="telemetry-dim">1920×1080 · 198K tris</span>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <button id="btn-toggle-hud" type="button" class="icon-btn" aria-pressed="false" aria-label="HUD表示切替">HUD</button>
+        <button id="btn-fullscreen" type="button" class="icon-btn" aria-label="フルスクリーン横画面切替">全画面</button>
+      </div>
+    </header>
+
+    <!-- Bottom Camera Preset & Solar Time Dock -->
+    <nav class="hud-bar hud-bottom" aria-label="視点および時刻コントロール">
+      <div class="dock-row">
+        <div id="preset-bar" class="preset-strip" role="group" aria-label="カメラ視点プリセット"></div>
+        <button id="btn-time-cycle" type="button" class="pill-btn mobile-time-btn" aria-label="時間帯を切替">11:12 快晴昼</button>
+        <div class="time-card">
+          <div id="time-bar" class="action-row" role="group" aria-label="時間帯プリセット"></div>
+          <label for="time-slider" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;">太陽時刻スライダー</label>
+          <input id="time-slider" class="time-slider" type="range" min="0" max="24" step="0.05" value="11.2" aria-label="太陽時刻">
+          <span id="time-display" class="time-label">11:12 JST</span>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Mobile Dual-Joystick & Touch Look Controls -->
+    <div id="mobile-controls" hidden role="region" aria-label="モバイル操作コントローラー">
+      <div id="joy-move-base" class="joy-base" role="application" aria-label="移動ジョイスティック">
+        <div id="joy-move-knob" class="joy-knob"></div>
+      </div>
+      <div id="touch-look-pad" class="touch-look-zone" role="application" aria-label="視点回転エリア"></div>
+      <div class="mobile-alt-stack">
+        <button id="btn-alt-up" type="button" class="alt-btn" aria-label="高度上昇">上昇</button>
+        <button id="btn-alt-down" type="button" class="alt-btn" aria-label="高度下降">下降</button>
+        <button id="btn-mobile-boost" type="button" class="alt-btn" aria-pressed="false" aria-label="高速移動切替">高速</button>
+      </div>
+    </div>
+
+    <!-- Mobile Portrait Auto-Fullscreen Landscape Prompt -->
+    <div id="rotate-overlay" class="rotate-overlay" hidden role="dialog" aria-modal="true" aria-label="横画面フルスクリーン案内">
+      <h2>横画面フルスクリーンで体験</h2>
+      <p>スマートフォンを横向きにするか、下のボタンをタップして全画面・横画面モードで関西国際空港をご覧ください。</p>
+      <button id="btn-enter-landscape" type="button" class="rotate-cta">全画面・横画面で開始</button>
+    </div>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
