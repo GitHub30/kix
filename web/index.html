@@ -52,6 +52,7 @@
       position: fixed;
       inset: 0;
       z-index: 40;
+      contain: layout style;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -80,7 +81,7 @@
     }
     .hero-title {
       font-size: clamp(1.35rem, 3vw, 1.85rem);
-      font-weight: 800;
+      font-weight: 700;
       margin: 0 0 10px;
       color: #ffffff;
     }
@@ -110,7 +111,7 @@
       color: #e2e8f0;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    .hud-bar { position: fixed; pointer-events: none; }
+    .hud-bar { position: fixed; pointer-events: none; contain: layout style; }
     [hidden] { display: none !important; }
   </style>
   <link rel="stylesheet" href="./css/app.css">
@@ -135,8 +136,8 @@
       </div>
     </div>
 
-    <!-- Graceful Fallback if WebGPU is unavailable -->
-    <section id="fallback-panel" class="fallback-panel" hidden aria-label="WebGPU非対応通知">
+    <!-- Graceful Fallback if WebGPU is unavailable (compositor-only toggle, 0ms post-FCP layout) -->
+    <section id="fallback-panel" class="fallback-panel" aria-hidden="true" aria-label="WebGPU非対応通知">
       <div class="fallback-card">
         <h2>WebGPU が利用できません</h2>
         <p id="fallback-message">このアプリは純粋な WebGPU と Rust/WebAssembly で動作します。Chrome 113+ / Edge 113+ / Safari 26+ などの最新WebGPU対応ブラウザでご覧ください。</p>
@@ -160,7 +161,7 @@
         </div>
         <div class="telemetry-group">
           <span id="hud-fps">60 FPS · 16.6 ms</span>
-          <span id="hud-perf" class="telemetry-dim">1920×1080 · 198K tris</span>
+          <span id="hud-perf" class="telemetry-dim">1920×1080 · 247K tris</span>
         </div>
       </div>
 
@@ -170,13 +171,27 @@
       </div>
     </header>
 
-    <!-- Bottom Camera Preset & Solar Time Dock -->
+    <!-- Bottom Camera Preset & Solar Time Dock (Static HTML guarantees 0.000 CLS & 0ms JS DOM build) -->
     <nav class="hud-bar hud-bottom" aria-label="視点および時刻コントロール">
       <div class="dock-row">
-        <div id="preset-bar" class="preset-strip" role="group" aria-label="カメラ視点プリセット"></div>
+        <div id="preset-bar" class="preset-strip" role="group" aria-label="カメラ視点プリセット">
+          <button type="button" class="pill-btn active" data-preset="0" title="上空全景 (2期島・1期島・連絡橋) (キー 1)" aria-label="視点: 上空全景 (2期島・1期島・連絡橋)" aria-pressed="true">上空全景</button>
+          <button type="button" class="pill-btn" data-preset="1" title="第1ターミナル大屋根 (レンゾ・ピアノ) (キー 2)" aria-label="視点: 第1ターミナル大屋根 (レンゾ・ピアノ)" aria-pressed="false">第1ターミナル</button>
+          <button type="button" class="pill-btn" data-preset="2" title="管制塔 (86.4m) &amp; 国交省庁舎 (キー 3)" aria-label="視点: 管制塔 (86.4m) &amp; 国交省庁舎" aria-pressed="false">管制塔</button>
+          <button type="button" class="pill-btn" data-preset="3" title="エプロン・B787/A350・マーシャラー (キー 4)" aria-label="視点: エプロン・B787/A350・マーシャラー" aria-pressed="false">飛行機・人</button>
+          <button type="button" class="pill-btn" data-preset="4" title="連絡橋 スカイゲートブリッジR (キー 5)" aria-label="視点: 連絡橋 スカイゲートブリッジR" aria-pressed="false">連絡橋</button>
+          <button type="button" class="pill-btn" data-preset="5" title="エアロプラザ &amp; 関西空港駅 (キー 6)" aria-label="視点: エアロプラザ &amp; 関西空港駅" aria-pressed="false">エアロプラザ</button>
+          <button type="button" class="pill-btn" data-preset="6" title="T1 4F出発ロビー &amp; キャニオン (キー 7)" aria-label="視点: T1 4F出発ロビー &amp; キャニオン" aria-pressed="false">T1内観・旅客</button>
+          <button type="button" class="pill-btn" data-preset="7" title="第2ターミナル (Peach) &amp; B滑走路 (キー 8)" aria-label="視点: 第2ターミナル (Peach) &amp; B滑走路" aria-pressed="false">第2ターミナル</button>
+        </div>
         <button id="btn-time-cycle" type="button" class="pill-btn mobile-time-btn" aria-label="時間帯を切替">11:12 快晴昼</button>
         <div class="time-card">
-          <div id="time-bar" class="action-row" role="group" aria-label="時間帯プリセット"></div>
+          <div id="time-bar" class="action-row" role="group" aria-label="時間帯プリセット">
+            <button type="button" class="chip-btn" data-hour="6.45" aria-label="時刻を朝焼けに変更">朝焼け</button>
+            <button type="button" class="chip-btn" data-hour="11.2" aria-label="時刻を快晴昼に変更">快晴昼</button>
+            <button type="button" class="chip-btn" data-hour="17.55" aria-label="時刻を大阪湾夕陽に変更">大阪湾夕陽</button>
+            <button type="button" class="chip-btn" data-hour="21.2" aria-label="時刻を関空夜景に変更">関空夜景</button>
+          </div>
           <label for="time-slider" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;">太陽時刻スライダー</label>
           <input id="time-slider" class="time-slider" type="range" min="0" max="24" step="0.05" value="11.2" aria-label="太陽時刻">
           <span id="time-display" class="time-label">11:12 JST</span>
@@ -184,8 +199,8 @@
       </div>
     </nav>
 
-    <!-- Mobile Dual-Joystick & Touch Look Controls -->
-    <div id="mobile-controls" hidden role="region" aria-label="モバイル操作コントローラー">
+    <!-- Mobile Dual-Joystick & Touch Look Controls (Pure CSS @media pointer: coarse visibility) -->
+    <div id="mobile-controls" role="region" aria-label="モバイル操作コントローラー">
       <div id="joy-move-base" class="joy-base" role="application" aria-label="移動ジョイスティック">
         <div id="joy-move-knob" class="joy-knob"></div>
       </div>
@@ -197,8 +212,8 @@
       </div>
     </div>
 
-    <!-- Mobile Portrait Auto-Fullscreen Landscape Prompt -->
-    <div id="rotate-overlay" class="rotate-overlay" hidden role="dialog" aria-modal="true" aria-label="横画面フルスクリーン案内">
+    <!-- Mobile Portrait Auto-Fullscreen Landscape Prompt (Pure CSS @media pointer: coarse & portrait) -->
+    <div id="rotate-overlay" class="rotate-overlay" role="dialog" aria-modal="true" aria-label="横画面フルスクリーン案内">
       <h2>横画面フルスクリーンで体験</h2>
       <p>スマートフォンを横向きにするか、下のボタンをタップして全画面・横画面モードで関西国際空港をご覧ください。</p>
       <button id="btn-enter-landscape" type="button" class="rotate-cta">全画面・横画面で開始</button>

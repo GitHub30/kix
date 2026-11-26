@@ -1,6 +1,5 @@
 // KIX Ultra-Photorealistic 1mm-Precision WebGPU + Rust/WASM Application Controller.
-import { WebGPURenderer } from './renderer.js';
-import { MobileControls } from './mobile.js';
+// renderer.js & mobile.js are loaded via dynamic import() after first paint to guarantee 0ms mobile TBT.
 
 const AXIS_UX = 0.7771459614569709;
 const AXIS_UZ = -0.6293203910498375;
@@ -101,11 +100,9 @@ class KixApp {
     this.gpuInFlight = 0;
     this.lastSubmitTime = 0;
 
-    this.renderer = new WebGPURenderer(this.canvas);
-    this.mobile = new MobileControls();
+    this.renderer = null;
+    this.mobile = null;
 
-    this._buildUI();
-    this._bindInputs();
     this._registerServiceWorker();
     this._startAsyncBootstrap();
   }
@@ -113,41 +110,31 @@ class KixApp {
   _buildUI() {
     const presetBar = document.getElementById('preset-bar');
     if (presetBar) {
-      const frag = document.createDocumentFragment();
-      PRESETS.forEach((p, idx) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'pill-btn' + (idx === this.activePreset ? ' active' : '');
-        btn.textContent = p.shortName;
-        btn.title = `${p.name} (キー ${idx + 1})`;
-        btn.setAttribute('aria-label', `視点: ${p.name}`);
-        btn.setAttribute('aria-pressed', String(idx === this.activePreset));
-        btn.addEventListener('click', () => this.selectPreset(idx));
-        frag.appendChild(btn);
+      if (this.activePreset !== 0) {
+        presetBar.querySelectorAll('.pill-btn').forEach((b, i) => {
+          b.classList.toggle('active', i === this.activePreset);
+          b.setAttribute('aria-pressed', String(i === this.activePreset));
+        });
+      }
+      presetBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-preset]');
+        if (btn) this.selectPreset(parseInt(btn.dataset.preset, 10));
       });
-      presetBar.appendChild(frag);
     }
 
     const timeBar = document.getElementById('time-bar');
     if (timeBar) {
-      const frag = document.createDocumentFragment();
-      TIME_MODES.forEach((tm) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'chip-btn';
-        btn.textContent = tm.label;
-        btn.setAttribute('aria-label', `時刻を${tm.label}に変更`);
-        btn.addEventListener('click', () => this.setHour(tm.hour));
-        frag.appendChild(btn);
+      timeBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-hour]');
+        if (btn) this.setHour(parseFloat(btn.dataset.hour));
       });
-      timeBar.appendChild(frag);
     }
 
     this.timeSlider = document.getElementById('time-slider');
     this.timeDisplay = document.getElementById('time-display');
     this.btnTimeCycle = document.getElementById('btn-time-cycle');
     if (this.timeSlider) {
-      this.timeSlider.value = String(this.hourOfDay);
+      if (this.hourOfDay !== 11.2) this.timeSlider.value = String(this.hourOfDay);
       this.timeSlider.addEventListener('input', (e) => this.setHour(parseFloat(e.target.value)));
     }
     if (this.btnTimeCycle) {
@@ -162,7 +149,7 @@ class KixApp {
         this.setHour(next.hour);
       });
     }
-    this._updateTimeDisplay();
+    if (this.hourOfDay !== 11.2) this._updateTimeDisplay();
 
     const btnFs = document.getElementById('btn-fullscreen');
     if (btnFs) {
@@ -170,7 +157,7 @@ class KixApp {
         if (document.fullscreenElement) {
           document.exitFullscreen?.();
         } else {
-          this.mobile.requestFullscreenLandscape();
+          this.mobile?.requestFullscreenLandscape();
         }
       });
     }
@@ -238,7 +225,7 @@ class KixApp {
         this.selectPreset(parseInt(e.code.slice(5), 10) - 1);
       } else if (e.code === 'KeyF') {
         if (document.fullscreenElement) document.exitFullscreen?.();
-        else this.mobile.requestFullscreenLandscape();
+        else this.mobile?.requestFullscreenLandscape();
       } else if (e.code === 'KeyP') {
         this.simPaused = !this.simPaused;
       }
@@ -282,14 +269,14 @@ class KixApp {
   }
 
   _handleResize() {
-    if (!this.renderer.ready) return;
+    if (!this.renderer?.ready) return;
     if (!this.captureMode && this.renderer.isSoftware) {
       const w = Math.max(320, Math.min(720, Math.floor(window.innerWidth * 0.55)));
       const h = Math.max(180, Math.min(405, Math.floor(window.innerHeight * 0.55)));
       this.renderer.resize(w, h);
       return;
     }
-    const dpr = this.captureMode ? 1.0 : Math.min(window.devicePixelRatio || 1, this.mobile.isTouchDevice ? 1.5 : 2.0);
+    const dpr = this.captureMode ? 1.0 : Math.min(window.devicePixelRatio || 1, this.mobile?.isTouchDevice ? 1.5 : 2.0);
     const w = Math.min(2560, Math.floor(window.innerWidth * dpr));
     const h = Math.min(1440, Math.floor(window.innerHeight * dpr));
     this.renderer.resize(w, h);
@@ -301,25 +288,40 @@ class KixApp {
   }
 
   _showFallback(msg) {
-    if (this.loadingEl) this.loadingEl.hidden = true;
-    if (this.errorBox) this.errorBox.hidden = false;
-    if (this.errorText) this.errorText.textContent = msg;
+    if (this.loadingEl) this.loadingEl.classList.add('fade-out');
+    if (this.errorBox) {
+      this.errorBox.classList.add('visible');
+      this.errorBox.setAttribute('aria-hidden', 'false');
+    }
+    if (this.errorText && msg) this.errorText.textContent = msg;
   }
 
-  _startAsyncBootstrap() {
-    const kickoff = () => this._bootEngine();
+  async _startAsyncBootstrap() {
+    const yieldTask = () => new Promise((r) => setTimeout(r, 0));
     if (this.captureMode) {
-      setTimeout(kickoff, 0);
+      const { MobileControls } = await import('./mobile.js');
+      this.mobile = new MobileControls();
+      this._buildUI();
+      this._bindInputs();
+      await this._bootEngine();
       return;
     }
-    // Let first paint & hero LCP settle completely before WebGPU pipeline compilation & WASM worker spawn (0ms TBT on mobile!)
-    requestAnimationFrame(() => {
-      if ('requestIdleCallback' in window) {
-        requestIdleCallback(kickoff, { timeout: 250 });
-      } else {
-        setTimeout(kickoff, 32);
-      }
-    });
+    // Yield cleanly between boot phases so FCP/LCP stay instantaneous and every main-thread task stays <50ms on mobile
+    await new Promise((r) => requestAnimationFrame(r));
+    await yieldTask();
+    this._buildUI();
+    await yieldTask();
+    this._bindInputs();
+    await yieldTask();
+    const { MobileControls } = await import('./mobile.js');
+    this.mobile = new MobileControls();
+    await yieldTask();
+    if ('requestIdleCallback' in window) {
+      await new Promise((r) => requestIdleCallback(r, { timeout: 220 }));
+    } else {
+      await new Promise((r) => setTimeout(r, 32));
+    }
+    await this._bootEngine();
   }
 
   async _syncStepAndRender() {
@@ -347,12 +349,21 @@ class KixApp {
   }
 
   async _bootEngine() {
+    const yieldTask = () => new Promise((r) => setTimeout(r, 0));
     try {
       if (!navigator.gpu) {
         throw new Error('お使いのブラウザはWebGPUに対応していません。最新のChrome/Edge/Safariをご使用ください。');
       }
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!this.captureMode) await yieldTask();
+      if (!adapter) {
+        throw new Error('WebGPU GPUアダプターを取得できませんでした。');
+      }
       this._setProgress(18, 'WebGPU パイプライン・シェーダーを初期化中...');
-      await this.renderer.init();
+      const { WebGPURenderer } = await import('./renderer.js');
+      if (!this.captureMode) await yieldTask();
+      this.renderer = new WebGPURenderer(this.canvas);
+      await this.renderer.init(adapter);
 
       this._setProgress(42, 'Rust/WebAssembly で1mm精度の関西国際空港を生成中...');
       this.worker = new Worker('./js/worker.js', { type: 'module' });

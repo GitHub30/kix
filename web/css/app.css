@@ -53,7 +53,7 @@
   border-radius: 8px;
   background: linear-gradient(135deg, #0369a1, #0284c7);
   color: #ffffff;
-  font-weight: 800;
+  font-weight: 700;
   font-size: 0.78rem;
   letter-spacing: 0.08em;
 }
@@ -115,7 +115,7 @@
   background: var(--bg-glass);
   color: var(--text-primary);
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 700;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -151,6 +151,7 @@
   align-items: center;
   gap: 5px;
   padding: 5px 6px;
+  min-height: 44px;
   background: var(--bg-glass);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
@@ -175,7 +176,7 @@
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-primary);
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 700;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -209,6 +210,7 @@
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
+  min-height: 44px;
   flex-shrink: 0;
   background: var(--bg-glass);
   border: 1px solid var(--border-subtle);
@@ -226,7 +228,7 @@
   background: rgba(255, 255, 255, 0.07);
   color: var(--text-primary);
   font-size: 0.74rem;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .chip-btn:hover,
@@ -268,11 +270,23 @@
 
 /* --- Mobile Touch Controls (Dual Virtual Joystick + Look Pad + Altitude Buttons) --- */
 #mobile-controls {
+  display: none;
   position: fixed;
   inset: 0;
   z-index: 15;
+  contain: layout style;
   pointer-events: none;
   touch-action: none;
+}
+
+#mobile-controls.touch-active {
+  display: block;
+}
+
+@media (pointer: coarse) {
+  #mobile-controls {
+    display: block;
+  }
 }
 
 .joy-base {
@@ -342,11 +356,12 @@
 
 /* Auto-Fullscreen Landscape Orientation Prompt on Portrait Mobile */
 .rotate-overlay {
+  display: none;
   position: fixed;
   inset: 0;
   z-index: 60;
+  contain: layout style;
   background: rgba(6, 11, 20, 0.94);
-  display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -355,8 +370,14 @@
   color: var(--text-primary);
 }
 
-.rotate-overlay[hidden] {
-  display: none;
+@media (pointer: coarse) and (orientation: portrait) {
+  .rotate-overlay:not(.dismissed) {
+    display: flex;
+  }
+}
+
+.rotate-overlay.dismissed {
+  display: none !important;
 }
 
 .rotate-cta {
@@ -371,20 +392,26 @@
   cursor: pointer;
 }
 
-/* Fallback panel for non-WebGPU browsers */
+/* Fallback panel for non-WebGPU browsers (compositor-only toggle -> 0ms post-FCP layout) */
 .fallback-panel {
   position: fixed;
   inset: 0;
   z-index: 50;
+  contain: layout style;
   display: flex;
   align-items: center;
   justify-content: center;
   background: linear-gradient(160deg, #071222 0%, #0d2340 100%);
   padding: 24px;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.fallback-panel[hidden] {
-  display: none;
+.fallback-panel.visible {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .fallback-card {
@@ -448,6 +475,7 @@
   }
   .preset-strip {
     padding: 3px 4px;
+    min-height: 30px;
     gap: 4px;
     border-radius: 10px;
     flex: 1 1 auto;

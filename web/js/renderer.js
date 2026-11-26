@@ -193,11 +193,12 @@ export class WebGPURenderer {
     this.instanceCapacityBytes = 65536;
   }
 
-  async init() {
+  async init(preAdapter = null) {
     if (!navigator.gpu) {
       throw new Error('お使いのブラウザはWebGPUに対応していません。最新のChrome/Edge/Safariをご使用ください。');
     }
     const adapter =
+      preAdapter ||
       (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })) ||
       (await navigator.gpu.requestAdapter());
     if (!adapter) {

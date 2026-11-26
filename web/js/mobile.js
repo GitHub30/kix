@@ -36,11 +36,9 @@ export class MobileControls {
     this.btnBoost = document.getElementById('btn-mobile-boost');
     this.btnEnterFs = document.getElementById('btn-enter-landscape');
 
-    const isPortrait = window.innerHeight > window.innerWidth * 1.05;
-    if (this.isTouchDevice) {
-      if (this.mobileLayer) this.mobileLayer.hidden = false;
-      document.documentElement.classList.add('is-mobile');
-      if (this.rotateOverlay) this.rotateOverlay.hidden = !isPortrait;
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    if (this.isTouchDevice && !coarse && this.mobileLayer) {
+      this.mobileLayer.classList.add('touch-active');
     }
 
     // Left Virtual Thumbstick (Move forward/back/strafe)
@@ -184,7 +182,10 @@ export class MobileControls {
     window.addEventListener('keydown', firstGesture, { once: true, passive: true });
 
     if (this.btnEnterFs) {
-      this.btnEnterFs.addEventListener('click', () => this.requestFullscreenLandscape());
+      this.btnEnterFs.addEventListener('click', async () => {
+        await this.requestFullscreenLandscape();
+        if (this.rotateOverlay) this.rotateOverlay.classList.add('dismissed');
+      });
     }
 
     // 2. Also attempt immediate orientation lock if launched as installed PWA (display: fullscreen)
@@ -200,7 +201,9 @@ export class MobileControls {
   _updateOrientationPrompt() {
     if (!this.rotateOverlay) return;
     const isPortrait = window.innerHeight > window.innerWidth * 1.05;
-    this.rotateOverlay.hidden = !(this.isTouchDevice && isPortrait);
+    if (!isPortrait) {
+      this.rotateOverlay.classList.remove('dismissed');
+    }
   }
 
   consumeLookDelta() {
