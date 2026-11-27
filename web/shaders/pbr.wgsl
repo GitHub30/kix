@@ -19,6 +19,7 @@ struct InstanceData {
 @group(0) @binding(3) var livery_tex: texture_2d_array<f32>;
 @group(0) @binding(4) var livery_pbr_tex: texture_2d_array<f32>;
 @group(0) @binding(5) var livery_samp: sampler;
+@group(0) @binding(6) var interior_tex: texture_2d<f32>;
 
 @group(1) @binding(0) var<uniform> u_draw: DrawParams;
 @group(1) @binding(1) var<storage, read> instances: array<InstanceData>;
@@ -63,7 +64,7 @@ fn vs_pbr(in: VertIn, @builtin(instance_index) inst_id: u32) -> VertOut {
         let rot = mat3x3<f32>(inst.model[0].xyz, inst.model[1].xyz, inst.model[2].xyz);
         world_n = normalize(rot * anim[1]);
         inst_em = inst.extra.y;
-        inst_liv = u32(clamp(floor(inst.extra.z + 0.5), 0.0, 9.0));
+        inst_liv = u32(clamp(floor(inst.extra.z + 0.5), 0.0, 99.0));
         inst_gr = inst.extra.w;
     }
 
@@ -160,6 +161,10 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
 
     // Fast path for dedicated aviation lights, glowing signs, aircraft strobes/exhaust & night streetlamps (MAT_EMISSIVE = 12)
     if (mat_id == 12u || u_draw.pass_mode == 2u) {
+        if (u_draw.is_instanced == 1u && in.inst_gear < -0.82) {
+            // Completely extinguish ALL taillights, headlamps, roof beacons, strobes & exhaust glow on wrecked vehicles & crashed aircraft!
+            return vec4<f32>(apply_aerial_perspective(vec3<f32>(0.012, 0.012, 0.014), in.rel_pos), 1.0);
+        }
         if (u_draw.is_instanced == 1u && part_byte == 23u) {
             // Subtle inner turbine exhaust glow (stays sleek dark metallic by day, glows warm amber-blue at high throttle/dusk!)
             let thr = clamp((in.inst_emissive - 0.45) / 0.55, 0.0, 1.0);
@@ -181,7 +186,10 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
             return vec4<f32>(apply_aerial_perspective(head_col, in.rel_pos), 1.0);
         }
         if (u_draw.is_instanced == 1u && part_byte == 0u) {
-            // Ground vehicle LED headlamps, crimson taillights & amber roof beacons (vivid sunset bloom!)
+            // Ground vehicle LED headlamps, crimson taillights & amber roof beacons — AUTOMATICALLY EXTINGUISHED when wrecked!
+            if (in.inst_emissive < 0.25 || in.inst_gear < -0.82) {
+                return vec4<f32>(apply_aerial_perspective(vec3<f32>(0.015, 0.014, 0.015), in.rel_pos), 1.0);
+            }
             let veh_glow = mix(2.6, 10.5, dusk_lights) * max(emissive_str, 0.65);
             return vec4<f32>(apply_aerial_perspective(albedo * veh_glow, in.rel_pos), 1.0);
         }
@@ -298,20 +306,26 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
         albedo *= mix(1.0, 0.45, wet);
         rough = mix(0.88, 0.22, wet);
     } else if (mat_id == 6u) {
-        // MAT_T1_ROOF: Renzo Piano's 82,000 ribbed brushed stainless steel panels (shimmering silver metallic sheen!)
+        // MAT_T1_ROOF: Renzo Piano's 82,000 ribbed brushed stainless steel panels with full fwidth Nyquist anti-aliasing (ZERO moire ripples!)
         let pu = in.uv.x / 0.85;
         let pv = in.uv.y / 2.60;
+        let fw_pu = max(length(vec2<f32>(duv_dx.x, duv_dy.x)) / 0.85, 0.001);
+        let fw_pv = max(length(vec2<f32>(duv_dx.y, duv_dy.y)) / 2.60, 0.001);
+        let aa_u = smoothstep(0.52, 0.10, fw_pu);
+        let aa_v = smoothstep(0.52, 0.10, fw_pv);
+        let aa_both = aa_u * aa_v;
         let pid = floor(vec2<f32>(pu, pv));
-        let pf = fract(vec2<f32>(pu, pv));
-        let panel_var = 0.92 + 0.14 * hash21(pid);
-        let rib = sin(pf.x * PI * 2.0);
-        let seam = smoothstep(0.0, 0.05, pf.x) * smoothstep(0.0, 0.05, 1.0 - pf.x)
-                 * smoothstep(0.0, 0.03, pf.y) * smoothstep(0.0, 0.03, 1.0 - pf.y);
-        albedo = vec3<f32>(0.78, 0.80, 0.83) * panel_var * mix(0.72, 1.0, seam);
-        rough = clamp(0.27 + 0.08 * hash21(pid + 7.1), 0.20, 0.38);
-        metal = 0.78;
-        let dist_fade = 1.0 - smoothstep(100.0, 560.0, dist);
-        N = normalize(N + vec3<f32>(rib * 0.065 * dist_fade, 0.0, -rib * 0.055 * dist_fade));
+        let pf = clamp(vec2<f32>(pu, pv) - pid, vec2<f32>(0.0), vec2<f32>(1.0));
+        let panel_var = mix(0.99, 0.93 + 0.12 * hash21(pid), aa_both);
+        let rib = sin(pf.x * PI * 2.0) * aa_u;
+        let seam_u = mix(1.0, smoothstep(0.0, max(0.05, fw_pu * 0.8), pf.x) * smoothstep(0.0, max(0.05, fw_pu * 0.8), 1.0 - pf.x), aa_u);
+        let seam_v = mix(1.0, smoothstep(0.0, max(0.03, fw_pv * 0.8), pf.y) * smoothstep(0.0, max(0.03, fw_pv * 0.8), 1.0 - pf.y), aa_v);
+        let seam = seam_u * seam_v;
+        albedo = vec3<f32>(0.76, 0.79, 0.82) * panel_var * mix(0.80, 1.0, seam);
+        rough = clamp(0.29 + 0.06 * hash21(pid + 7.1) * aa_both, 0.24, 0.38);
+        metal = 0.74;
+        let dist_fade = (1.0 - smoothstep(45.0, 220.0, dist)) * aa_u;
+        N = normalize(N + vec3<f32>(rib * 0.055 * dist_fade, 0.0, -rib * 0.048 * dist_fade));
     } else if (mat_id == 7u || mat_id == 15u) {
         if (u_draw.is_instanced == 1u) {
             // Sleek dark reflective aviation cockpit & automotive tinted safety glass (crisp mirror Fresnel sky sheen!)
@@ -360,7 +374,7 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
         }
     } else if (mat_id == 16u) {
         // MAT_AIRCRAFT_LIVERY: AAA 2048x1024 per-airline PBR livery + mica-gold enamel + recessed glowing cabin windows!
-        let layer = i32(in.inst_livery);
+        let layer = i32(min(in.inst_livery, 9u));
         let liv_col = textureSampleGrad(livery_tex, livery_samp, in.uv, layer, duv_dx, duv_dy);
         let liv_pbr = textureSampleGrad(livery_pbr_tex, livery_samp, in.uv, layer, duv_dx, duv_dy);
         albedo = liv_col.rgb;
@@ -383,42 +397,127 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
             emissive_add += albedo * dusk_lights * (0.18 + 0.24 * v_grad);
         }
     } else if (mat_id == 13u) {
-        // MAT_HIGHWAY: 6-lane Sky Gate Bridge R / 4F Viaduct with zero-flicker box-filtered lane lines!
+        // MAT_HIGHWAY: 6-lane Sky Gate Bridge R / 4F Viaduct with strict grazing-angle anti-aliased Japanese lane lines!
         let grain = value_noise(wp.xz * 2.5);
         albedo *= (0.84 + 0.22 * grain);
         let ax = abs(in.uv.x);
         let fw = max(length(vec2<f32>(duv_dx.x, duv_dy.x)) * 1.65, 0.004);
+        let fw_y = length(vec2<f32>(duv_dx.y, duv_dy.y)) * 0.08;
         let x0 = ax - 0.5 * fw;
         let x1 = ax + 0.5 * fw;
-        let median = clamp((min(x1, 0.042) - max(x0, 0.0)) / fw, 0.0, 1.0);
-        let outer = clamp((min(x1, 0.962) - max(x0, 0.918)) / fw, 0.0, 1.0);
-        let dash = smoothstep(0.42, 0.48, fract(in.uv.y * 0.08));
-        let lane1 = clamp((min(x1, 0.352) - max(x0, 0.318)) / fw, 0.0, 1.0) * dash;
-        let lane2 = clamp((min(x1, 0.652) - max(x0, 0.618)) / fw, 0.0, 1.0) * dash;
-        let white_m = clamp(outer + lane1 + lane2, 0.0, 1.0);
-        albedo = mix(albedo, vec3<f32>(0.84, 0.86, 0.88), white_m);
-        albedo = mix(albedo, vec3<f32>(0.78, 0.55, 0.08), median);
+        let median = clamp((min(x1, 0.036) - max(x0, 0.0)) / fw, 0.0, 1.0);
+        let outer = clamp((min(x1, 0.955) - max(x0, 0.922)) / fw, 0.0, 1.0);
+        // Smoothly average dashed lines toward constant faint stripe well before Nyquist -> ZERO checkerboard/zebra striping!
+        let dash_raw = smoothstep(0.42, 0.48, fract(in.uv.y * 0.08));
+        let dash_fade = smoothstep(0.20, 0.045, max(fw, fw_y));
+        let dash = mix(0.26, dash_raw, dash_fade);
+        let lane1 = clamp((min(x1, 0.346) - max(x0, 0.322)) / fw, 0.0, 1.0) * dash;
+        let lane2 = clamp((min(x1, 0.646) - max(x0, 0.622)) / fw, 0.0, 1.0) * dash;
+        let white_m = clamp(outer + lane1 + lane2, 0.0, 1.0) * 0.88;
+        albedo = mix(albedo, vec3<f32>(0.80, 0.82, 0.85), white_m);
+        albedo = mix(albedo, vec3<f32>(0.78, 0.56, 0.10), median);
     } else if (mat_id == 14u) {
-        // MAT_MAINLAND: Natural Senshu urban mosaic + lush dark evergreen Izumi mountains + warm sodium-amber night city!
-        let forest = fbm2(wp.xz * 0.0018);
+        // MAT_MAINLAND: Natural Senshu urban mosaic + rugged multi-octave forested Izumi & Awaji Island mountains!
+        let forest = fbm2(wp.xz * 0.0016);
+        let ridge_tex = fbm2(wp.xz * 0.0052 + vec2<f32>(wp.y * 0.004, 1.7));
         let block_macro = fbm2(wp.xz * 0.0065);
         let block_fine = value_noise(wp.xz * 0.032) * 0.55 + value_noise(wp.xz * 0.085) * 0.45;
-        let is_low = 1.0 - smoothstep(24.0, 82.0, wp.y);
-        let mtn_col = mix(vec3<f32>(0.028, 0.062, 0.040), vec3<f32>(0.062, 0.104, 0.056), forest);
+        let is_low = 1.0 - smoothstep(22.0, 78.0, wp.y);
+        let steep = 1.0 - clamp(N.y, 0.0, 1.0);
+        let deep_pine = vec3<f32>(0.022, 0.052, 0.034);
+        let warm_canopy = vec3<f32>(0.058, 0.098, 0.046);
+        let rock_slope = vec3<f32>(0.092, 0.095, 0.084);
+        var mtn_col = mix(deep_pine, warm_canopy, smoothstep(0.25, 0.78, forest));
+        mtn_col = mix(mtn_col, rock_slope, smoothstep(0.14, 0.46, steep) * (0.45 + 0.55 * ridge_tex));
+        mtn_col *= (0.76 + 0.46 * ridge_tex);
         let city_base = mix(vec3<f32>(0.11, 0.125, 0.145), vec3<f32>(0.24, 0.23, 0.22), block_macro);
         let city_col = city_base * (0.78 + 0.42 * block_fine);
         albedo = mix(mtn_col, city_col, is_low);
-        rough = 0.93;
+        rough = 0.94;
         if (dusk_lights > 0.08 && is_low > 0.04) {
             let arterial = smoothstep(0.60, 0.84, block_macro);
             let cluster = smoothstep(0.56, 0.88, block_fine);
             let lamp_tone = mix(vec3<f32>(1.0, 0.56, 0.18), vec3<f32>(1.0, 0.84, 0.54), hash21(floor(wp.xz * 0.035)));
-            // Soft warm Japanese urban sodium glow (NO harsh TV-static white noise!)
             emissive_add = lamp_tone * (cluster * 0.85 + arterial * 0.35) * is_low * dusk_lights * 2.8;
         }
+    } else if (mat_id == 18u) {
+        // MAT_SIGN_ATLAS: 2048x1024 Crisp Backlit KIX Shop Storefronts, JAL/ANA Check-In Fascias, A-H Cubes, FIDS & Seiko Clock!
+        let sign_sample = textureSampleGrad(interior_tex, livery_samp, in.uv, duv_dx, duv_dy);
+        albedo = sign_sample.rgb;
+        rough = 0.14;
+        metal = 0.04;
+        clearcoat = 0.65;
+        emissive_add = albedo * mix(0.76, 1.42, dusk_lights);
+    } else if (mat_id == 19u) {
+        // MAT_INTERIOR_FLOOR: Warm Polished Speckled Granite/Marble KIX Terminal Floor (matches Kansai_International_Airport14n.jpg.jpg & kix_t1_interior_2025.jpg!)
+        let u_fl = wp.x * 0.77714596 - wp.z * 0.62932039;
+        let v_fl = -wp.x * 0.62932039 - wp.z * 0.77714596;
+        let tile_uv = vec2<f32>(u_fl, v_fl) / 1.20;
+        let tile_i = floor(tile_uv);
+        let tile_f = clamp(tile_uv - tile_i, vec2<f32>(0.0), vec2<f32>(1.0));
+        let tile_tone = 0.93 + 0.12 * hash21_i(vec2<i32>(tile_i));
+        let seam_w = max(0.022, length(fw_uv) * 0.018);
+        let tile_seam = smoothstep(0.0, seam_w, tile_f.x) * smoothstep(0.0, seam_w, 1.0 - tile_f.x)
+                      * smoothstep(0.0, seam_w, tile_f.y) * smoothstep(0.0, seam_w, 1.0 - tile_f.y);
+        let speckle = 0.90 + 0.18 * value_noise(vec2<f32>(u_fl, v_fl) * 18.0);
+        albedo *= tile_tone * speckle * mix(0.54, 1.0, tile_seam);
+        rough = mix(0.42, 0.16, tile_seam);
+        metal = 0.03;
+        clearcoat = mix(0.10, 0.58, tile_seam);
     } else if (mat_id == 0u || mat_id == 8u) {
         let p_noise = value_noise(in.uv * 0.35);
         albedo *= (0.94 + 0.10 * p_noise);
+    }
+
+    // Dynamic Photorealistic Damage Soot, Carbon Charring & Localized Core Embers for Vehicles & Crashed Aircraft!
+    if (u_draw.is_instanced == 1u && mat_id != 11u && in.inst_gear < -0.04) {
+        let dmg = clamp(-in.inst_gear, 0.0, 1.0);
+        let soot_n = fbm2(wp.xz * 1.15 + vec2<f32>(wp.y * 1.4, 0.0));
+        let streak_n = value_noise(wp.xz * 3.4 + vec2<f32>(0.0, wp.y * 2.2));
+        if (in.inst_livery < 50u && (mat_id == 16u || mat_id == 10u)) {
+            // Crashed Aircraft: LOCALIZED heavy jet-black carbon charring at fuselage center, wing roots & engines (NEVER uniform lava spots on wingtips!)
+            let is_wing_uv = step(0.74, in.uv.x) * step(0.62, in.uv.y);
+            let is_tail_uv = step(in.uv.x, 0.50) * step(0.62, in.uv.y);
+            let is_fuse_uv = 1.0 - max(is_wing_uv, is_tail_uv);
+            // Wing root sits near in.uv.y ~ 0.63 (f=0), wingtip near 0.99 (f=1); fuselage center/wingbox sits near in.uv.x ~ 0.48!
+            let fuse_zone = exp(-pow((in.uv.x - 0.50) / 0.24, 2.0)) * is_fuse_uv;
+            let wing_root_zone = smoothstep(0.84, 0.63, in.uv.y) * is_wing_uv;
+            let tail_soot = smoothstep(0.88, 0.64, in.uv.y) * is_tail_uv * 0.45;
+            let local_fire = clamp(fuse_zone + wing_root_zone * 0.92 + tail_soot, 0.0, 1.0);
+            let char_mask = clamp(dmg * local_fire * (0.72 + 0.52 * soot_n), 0.0, 0.96);
+            albedo = mix(albedo, vec3<f32>(0.011, 0.011, 0.013), char_mask);
+            rough = mix(rough, 0.95, char_mask);
+            metal *= (1.0 - char_mask * 0.90);
+            clearcoat *= (1.0 - char_mask);
+            if (dmg > 0.82 && local_fire > 0.52) {
+                let ember = smoothstep(0.68, 0.90, soot_n * 0.7 + streak_n * 0.3) * (local_fire - 0.52) * 2.1;
+                let pulse = 0.72 + 0.28 * sin(u_frame.cam_pos.w * 7.5 + wp.x * 2.0);
+                emissive_add += vec3<f32>(2.8, 0.55, 0.06) * ember * pulse;
+            }
+        } else {
+            // Ground Vehicles: Progressive mottled soot when smoking (<85 HP) -> FULL deep matte carbon-black charred wreck at 0 HP!
+            let is_wreck = smoothstep(0.84, 0.96, dmg);
+            let pre_char = dmg * (0.28 + 0.46 * soot_n * streak_n);
+            let char_mask = clamp(mix(pre_char, 0.94 + 0.05 * soot_n, is_wreck), 0.0, 0.985);
+            let soot_col = vec3<f32>(0.012, 0.012, 0.014);
+            albedo = mix(albedo, soot_col, char_mask);
+            rough = mix(rough, 0.95, char_mask);
+            metal *= (1.0 - char_mask * 0.92);
+            clearcoat *= (1.0 - char_mask);
+            // Darken/char shattered glass on wrecked vehicles!
+            if (mat_id == 7u && is_wreck > 0.2) {
+                albedo = vec3<f32>(0.006, 0.007, 0.009);
+                rough = mix(rough, 0.76, is_wreck);
+                alpha = mix(alpha, 0.92, is_wreck);
+                clearcoat *= (1.0 - is_wreck * 0.95);
+            }
+            // Subtle deep glowing ember cracks localized strictly inside lower engine bay (NOT cartoonish orange patches across roof!)
+            if (is_wreck > 0.5 && wp.y < 6.45) {
+                let ember = smoothstep(0.74, 0.92, soot_n * 0.65 + streak_n * 0.35) * is_wreck;
+                let pulse = 0.70 + 0.30 * sin(u_frame.cam_pos.w * 8.0 + wp.z * 4.0);
+                emissive_add += vec3<f32>(2.4, 0.45, 0.05) * ember * pulse;
+            }
+        }
     }
 
     // --- Physically Based Lighting (Cook-Torrance GGX + Clearcoat + Sky IBL + 2-Cascade PCF Shadows) ---
@@ -441,7 +540,7 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
     let diff_term = select(ndl, clamp((dot(N, L) + 0.25) / 1.25, 0.0, 1.0), mat_id == 11u);
     var direct = (kd * albedo / PI) * diff_term + spec * ndl;
 
-    // 2nd Layer Clearcoat (Aircraft glossy enamel & Solar glass)
+    // 2nd Layer Clearcoat (Aircraft glossy enamel, Polished Granite Floor & Solar glass)
     if (clearcoat > 0.01 && ndl > 0.0) {
         let cc_d = d_ggx(ndh, 0.08);
         let cc_g = g_smith(ndv, ndl, 0.08);
@@ -458,7 +557,6 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
     let sky_hor = eval_sky_radiance(normalize(vec3<f32>(N.x + 0.001, 0.22, N.z + 0.001)));
     let sky_hemi_raw = mix(sky_hor, sky_zen, 0.28);
     let sky_luma = dot(sky_hemi_raw, vec3<f32>(0.2126, 0.7152, 0.0722));
-    // Cosine-weighted diffuse skylight is dominated by bright horizon haze -> neutral cool daylight, NEVER electric blue!
     let sky_up = mix(sky_hemi_raw, vec3<f32>(0.96, 0.99, 1.04) * sky_luma, 0.72);
     let sunlit_day = 1.0 - night * 0.94;
     let ground_bounce = mix(vec3<f32>(0.24, 0.25, 0.27), u_frame.sky_horizon.rgb * 0.52, 0.45) * sunlit_day;
@@ -480,34 +578,164 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
         ambient += clearcoat * cc_f_ibl * refl_sharp * glass_boost * baked_ao;
     }
 
-    // Airport-local UV coordinates for T1 interior warm architectural uplighting & Night Apron Floodlight Pools!
+    // Airport-local UV coordinates for T1 interior warm architectural lighting, Contact AO & Ray-Traced Granite Floor Reflections!
     let u_kix = wp.x * 0.77714596 - wp.z * 0.62932039;
     let v_kix = -wp.x * 0.62932039 - wp.z * 0.77714596;
 
-    // Architectural Interior Lighting inside Terminal 1 Main Building (prevents ceiling white-out & adds glossy 4F terrazzo!)
+    // Architectural Interior Lighting inside Terminal 1 Main Building (1F Canyon, 2F/3F Shops & 4F Departures Hall!)
     var interior_lit = vec3<f32>(0.0);
     let in_t1_u = step(-76.0, u_kix) * step(u_kix, 232.0);
     let in_t1_v = step(-65.0, v_kix) * step(v_kix, 87.0);
     let in_t1_y = step(5.2, wp.y) * step(wp.y, 41.5);
     let in_t1 = in_t1_u * in_t1_v * in_t1_y;
-    if (in_t1 > 0.5 && mat_id != 6u) {
+    if (in_t1 > 0.5 && mat_id != 18u) {
         let warm_arch = vec3<f32>(1.0, 0.94, 0.85);
-        // Sculpted directional ceiling uplight: soft warm glow on curved sail bellies, dark contrast on steel trusses (mat_id==8)!
         let is_truss = select(0.0, 1.0, mat_id == 8u);
-        let is_human = select(0.0, 1.0, mat_id == 11u);
-        let is_floor_4f = step(19.0, wp.y) * step(wp.y, 20.3) * step(0.85, N.y);
-        // Glossy charcoal 4F terrazzo tile grid + reflected overhead Teflon ceiling light sheen!
-        let tile_f = fract(vec2<f32>(u_kix, v_kix) / 1.8);
-        let tile_seam = smoothstep(0.0, 0.035, tile_f.x) * smoothstep(0.0, 0.035, 1.0 - tile_f.x)
-                      * smoothstep(0.0, 0.035, tile_f.y) * smoothstep(0.0, 0.035, 1.0 - tile_f.y);
-        let floor_albedo = albedo * mix(0.68, 1.0, tile_seam);
-        let eff_albedo = mix(albedo, floor_albedo, is_floor_4f);
-        let ceil_curve = smoothstep(23.5, 34.5, wp.y) * (0.14 + 0.34 * max(-N.y, 0.0)) * (1.0 - is_truss * 0.78);
-        let base_fill = mix(0.24, 0.12, is_truss) + is_human * 0.42;
-        let floor_refl = is_floor_4f * (0.10 + 0.34 * pow(1.0 - ndv, 2.2)) * (0.65 + 0.35 * sin(u_kix * 0.24));
-        interior_lit = eff_albedo * warm_arch * (base_fill + ceil_curve) + warm_arch * floor_refl;
-        // Pull direct ambient down inside T1 so dark trusses & glossy charcoal floor retain true architectural contrast!
-        ambient *= mix(0.45, 0.22, is_floor_4f);
+        let is_shadow_disc = select(0.0, 1.0, mat_id == 11u && part_byte == 15u);
+        let is_human = select(0.0, 1.0, mat_id == 11u && part_byte != 15u);
+        let is_floor = select(0.0, 1.0, mat_id == 19u);
+        let is_roof_underside = select(0.0, 1.0, mat_id == 6u && N.y < -0.15);
+
+        if (is_shadow_disc > 0.5) {
+            // Soft elliptical grounded contact AO shadow directly beneath interior pedestrians & rolling suitcases (ZERO bright outer halo!)
+            let r_disc = clamp(length(in.uv - vec2<f32>(0.5)) * 2.0, 0.0, 1.0);
+            let soft_fall = smoothstep(0.08, 0.96, r_disc);
+            let floor_match = select(vec3<f32>(0.215, 0.205, 0.192), vec3<f32>(0.185, 0.175, 0.162), wp.y > 18.8);
+            let shadow_core = vec3<f32>(0.055, 0.052, 0.048);
+            interior_lit = mix(shadow_core, floor_match, soft_fall * soft_fall);
+            ambient *= 0.03;
+        } else if (is_roof_underside > 0.5) {
+            // Iconic Renzo Piano Dark Gunmetal-Charcoal Corrugated Steel Roof Decking behind bright silver trusses (Kansai_International_Airport14n.jpg.jpg!)
+            let rib_pat = 0.72 + 0.28 * sin(u_kix * 8.5);
+            let beam_pat = 0.82 + 0.18 * smoothstep(0.06, 0.14, fract(v_kix * 0.18));
+            let spec_vault = pow(max(dot(N, normalize(vec3<f32>(0.2, -0.85, 0.45))), 0.0), 6.0) * 0.045;
+            interior_lit = (vec3<f32>(0.032, 0.038, 0.048) * rib_pat * beam_pat + vec3<f32>(spec_vault));
+            ambient *= 0.14;
+        } else if (mat_id != 6u) {
+            // Rich Directional Architectural Key + Warm Shop Bounce + Analytical Contact AO!
+            let dir_shade = 0.34 + 0.66 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+            let key_dir = normalize(vec3<f32>(0.42, 0.68, 0.60));
+            let side_key = 0.68 + 0.42 * clamp(dot(N, key_dir), -0.35, 1.0);
+            let floor_rel = fract(max(wp.y - 5.42, 0.0) / 4.75);
+            let corner_ao = mix(0.62, 1.0, smoothstep(0.0, 0.22, floor_rel));
+            let canyon_sun = smoothstep(56.0, 74.0, v_kix) * 0.26;
+
+            // Warm subtle indirect cove uplighting along curved white Teflon sails (contrasts vividly against dark roof vault!)
+            let ceil_sail = smoothstep(23.5, 34.0, wp.y) * (0.26 + 0.46 * max(-N.y, 0.0)) * (1.0 - is_truss * 0.72);
+            let truss_glint = is_truss * (0.24 + 0.52 * pow(max(dot(N, normalize(vec3<f32>(0.32, -0.74, 0.48))), 0.0), 4.0));
+
+            // Multiplicative Warm Storefront Lighting Pools on 2F (v ~ 31..46) & 4F Duty Free/Shops (v ~ -36..-22) — NEVER erases granite tile seams!
+            let is_2f_zone = step(9.8, wp.y) * step(wp.y, 15.0);
+            let is_4f_zone = step(18.8, wp.y);
+            let shop_2f_pool = is_2f_zone * exp(-pow((v_kix - 38.0) / 9.5, 2.0)) * (0.60 + 0.40 * cos((u_kix - 34.0) * 0.185));
+            let shop_4f_pool = is_4f_zone * exp(-pow((v_kix + 27.0) / 10.5, 2.0)) * 0.36;
+            let warm_shop_lit = vec3<f32>(1.0, 0.88, 0.68) * (shop_2f_pool * 0.34 + shop_4f_pool * 0.32);
+
+            var floor_ao = 1.0;
+            var floor_refl = vec3<f32>(0.0);
+            if (is_floor > 0.5) {
+                // Recompute crisp tile grout mask so specular reflections naturally attenuate inside recessed matte grout joints!
+                let tf = fract(vec2<f32>(u_kix, v_kix) / 1.20);
+                let grout_gloss = smoothstep(0.0, 0.024, tf.x) * smoothstep(0.0, 0.024, 1.0 - tf.x)
+                                * smoothstep(0.0, 0.024, tf.y) * smoothstep(0.0, 0.024, 1.0 - tf.y);
+
+                // Analytical Floor Contact Ambient Occlusion under Check-In Islands, Shop Plinths, Benches, Planters, Totems & Canyon Piers!
+                if (is_4f_zone > 0.5) {
+                    let isl_phase = fract((u_kix - (78.6 - 112.0) + 16.0) / 32.0) * 32.0 - 16.0;
+                    let d_isl_u = max(abs(isl_phase) - 3.35, 0.0);
+                    let d_isl_v = max(abs(v_kix - 6.0) - 20.1, 0.0);
+                    let d_isl = length(vec2<f32>(d_isl_u, d_isl_v));
+                    floor_ao *= mix(0.38, 1.0, smoothstep(0.0, 2.4, d_isl));
+                    let d_fids = length(vec2<f32>(max(abs(isl_phase) - 1.55, 0.0), abs(v_kix - 29.2)));
+                    floor_ao *= mix(0.42, 1.0, smoothstep(0.0, 1.6, d_fids));
+                    let d_df = smoothstep(-25.5, -28.5, v_kix);
+                    floor_ao *= mix(1.0, 0.56, d_df);
+                } else if (is_2f_zone > 0.5) {
+                    // Shadow trough along 2F storefront plinths (v ~ 36.4) & Canyon balustrade (v ~ 57.5)
+                    let d_store = smoothstep(38.8, 35.8, v_kix);
+                    let d_bal = smoothstep(55.4, 57.5, v_kix);
+                    floor_ao *= mix(1.0, 0.48, d_store) * mix(1.0, 0.62, d_bal);
+                    // Grounded Contact AO directly beneath all 2F wooden benches (v = 52.8), stone planters (v = 52.2) & directory totems (v = 48.2)!
+                    let bench_u = min(min(abs(u_kix - 26.0), abs(u_kix - 62.0)), min(abs(u_kix - 96.0), min(abs(u_kix - 130.0), abs(u_kix - 162.0))));
+                    let d_bench = length(vec2<f32>(max(bench_u - 2.15, 0.0), max(abs(v_kix - 52.8) - 0.34, 0.0)));
+                    floor_ao *= mix(0.36, 1.0, smoothstep(0.0, 0.85, d_bench));
+                    let plant_u = min(min(abs(u_kix - 44.0), abs(u_kix - 78.0)), min(abs(u_kix - 114.0), min(abs(u_kix - 148.0), abs(u_kix - 180.0))));
+                    let d_plant = length(vec2<f32>(plant_u, v_kix - 52.2));
+                    floor_ao *= mix(0.34, 1.0, smoothstep(0.52, 1.25, d_plant));
+                    let totem_u = min(abs(u_kix - 52.0), abs(u_kix - 120.0));
+                    let d_totem = length(vec2<f32>(max(totem_u - 0.32, 0.0), max(abs(v_kix - 48.2) - 0.68, 0.0)));
+                    floor_ao *= mix(0.36, 1.0, smoothstep(0.0, 0.80, d_totem));
+                } else {
+                    // 1F Canyon Piers (u = 78.6 + k*32, v ~ 61.8) & SKY MARKET (u ~ 66, v ~ 69.5)
+                    let pier_phase = fract((u_kix - 78.6 + 16.0) / 32.0) * 32.0 - 16.0;
+                    let d_pier = length(vec2<f32>(max(abs(pier_phase) - 4.4, 0.0), max(abs(v_kix - 61.8) - 2.9, 0.0)));
+                    floor_ao *= mix(0.38, 1.0, smoothstep(0.0, 2.4, d_pier));
+                    let d_sky_m = length(vec2<f32>(max(abs(u_kix - 66.0) - 4.4, 0.0), max(abs(v_kix - 69.5) - 3.0, 0.0)));
+                    floor_ao *= mix(0.40, 1.0, smoothstep(0.0, 2.2, d_sky_m));
+                }
+
+                // TRUE SUBTLE DIELECTRIC GRANITE FLOOR SPECULAR REFLECTION (Preserves warm stone grain & crisp grout seams — ZERO zebra stripes!)
+                let fres_fl = (0.05 + 0.30 * pow(1.0 - ndv, 3.0)) * mix(0.20, 1.0, grout_gloss);
+                let r_up = max(R.y, 0.065);
+                let r_u = R.x * 0.77714596 - R.z * 0.62932039;
+                let r_v = -R.x * 0.62932039 - R.z * 0.77714596;
+
+                if (is_4f_zone > 0.5) {
+                    // Soft warm-stone Fresnel sheen reflecting overhead roof bays (gentle 0.34 -> 0.66 range, NEVER charcoal-black vs snow-white zebra stripes!)
+                    let t_ceil = clamp((33.5 - wp.y) / r_up, 0.0, 95.0);
+                    let hit_u = u_kix + r_u * t_ceil;
+                    let hit_v = v_kix + r_v * t_ceil;
+                    let bay_f = abs(fract((hit_u - 78.6) / 19.0) - 0.5) * 2.0;
+                    let is_sail = smoothstep(0.82, 0.26, bay_f) * smoothstep(-58.0, -46.0, hit_v) * smoothstep(60.0, 48.0, hit_v);
+                    var r_col = mix(vec3<f32>(0.34, 0.33, 0.31), vec3<f32>(0.68, 0.66, 0.62), is_sail);
+                    // Delicate soft specular hints of Check-In canopies, royal-blue cubes & warm Duty Free facade (never overpowering granite tiles!)
+                    let t_can = clamp((22.8 - wp.y) / r_up, 0.0, 55.0);
+                    let cu_hit = u_kix + r_u * t_can;
+                    let cv_hit = v_kix + r_v * t_can;
+                    let ci_f = abs(fract((cu_hit - (78.6 - 112.0) + 16.0) / 32.0) - 0.5) * 32.0;
+                    let on_can = smoothstep(4.6, 2.4, ci_f) * smoothstep(-16.0, -11.0, cv_hit) * smoothstep(28.0, 23.0, cv_hit);
+                    let on_blue = smoothstep(2.6, 0.9, ci_f) * smoothstep(22.0, 24.5, cv_hit) * smoothstep(28.0, 25.5, cv_hit);
+                    r_col = mix(r_col, vec3<f32>(0.60, 0.59, 0.58), on_can * 0.36);
+                    r_col = mix(r_col, vec3<f32>(0.24, 0.44, 0.78), on_blue * 0.32);
+                    let t_sh = clamp((21.5 - wp.y) / r_up, 0.0, 48.0);
+                    let sv_hit = v_kix + r_v * t_sh;
+                    let on_df = smoothstep(-23.0, -32.0, sv_hit);
+                    r_col = mix(r_col, vec3<f32>(0.76, 0.64, 0.44), on_df * 0.28);
+                    floor_refl = r_col * fres_fl * 0.68;
+                } else if (is_2f_zone > 0.5) {
+                    // 2F Shopping Concourse: Gentle polished terrazzo sheen reflecting ceiling LED downlights & warm shop facades!
+                    let t_c2 = clamp((14.4 - wp.y) / r_up, 0.0, 65.0);
+                    let hu2 = u_kix + r_u * t_c2;
+                    let hv2 = v_kix + r_v * t_c2;
+                    let led_strip = smoothstep(1.6, 0.35, min(abs(hv2 - 42.0), abs(hv2 - 50.5)));
+                    let downlight = pow(max(cos(hu2 * 0.55) * cos(hv2 * 0.55), 0.0), 8.0);
+                    var r_col = vec3<f32>(0.24, 0.24, 0.25) + vec3<f32>(0.78, 0.72, 0.62) * (led_strip * 0.46 + downlight * 0.32);
+                    let t_s2 = clamp((12.8 - wp.y) / r_up, 0.0, 42.0);
+                    let sv2 = v_kix + r_v * t_s2;
+                    let su2 = u_kix + r_u * t_s2;
+                    let near_shop = smoothstep(38.0, 32.0, sv2);
+                    let shop_tint = mix(vec3<f32>(0.80, 0.66, 0.44), vec3<f32>(0.84, 0.38, 0.30), smoothstep(115.0, 134.0, su2) * smoothstep(154.0, 140.0, su2));
+                    r_col = mix(r_col, shop_tint, near_shop * 0.40);
+                    r_col = mix(r_col, vec3<f32>(0.52, 0.60, 0.68), smoothstep(56.0, 68.0, hv2) * 0.38);
+                    floor_refl = r_col * fres_fl * 0.64;
+                } else {
+                    // 1F Canyon Atrium: Gentle skylight grid sheen + warm terracotta pier reflection!
+                    let t_sky = clamp((28.0 - wp.y) / r_up, 0.0, 85.0);
+                    let hu1 = u_kix + r_u * t_sky;
+                    let hv1 = v_kix + r_v * t_sky;
+                    let sky_grid = smoothstep(58.0, 68.0, hv1) * (0.45 + 0.55 * smoothstep(0.15, 0.45, abs(fract(hu1 / 19.0) - 0.5)));
+                    let pier_ref = smoothstep(66.0, 58.0, hv1) * vec3<f32>(0.40, 0.24, 0.20);
+                    let r_col = mix(vec3<f32>(0.26, 0.24, 0.22), vec3<f32>(0.68, 0.74, 0.80), sky_grid) + pier_ref * 0.36;
+                    floor_refl = r_col * fres_fl * 0.56;
+                }
+            }
+
+            let base_fill = mix(0.22, 0.16, is_truss) * dir_shade * side_key * corner_ao * floor_ao + is_floor * 0.14 * floor_ao + is_human * 0.44 + canyon_sun * dir_shade * floor_ao;
+            // Warm polished beige-taupe granite floor retains crisp tile seams & stone speckle everywhere!
+            let floor_albedo = select(albedo, albedo * mix(0.84, 0.78, is_4f_zone), is_floor > 0.5);
+            interior_lit = floor_albedo * (warm_arch * (base_fill + ceil_sail + truss_glint) + warm_shop_lit * floor_ao) + floor_refl * floor_ao;
+            ambient *= mix(0.32, 0.14, is_floor);
+        }
     }
 
     // Smooth Radial Gaussian High-Mast Metal-Halide Apron Floodlight Pools at Dusk/Night (zero hard square cutoffs!)

@@ -1,5 +1,5 @@
-// Mobile Touch Control Suite (Dual Virtual Joystick + Look Pad + Altitude Buttons)
-// + Automatic Fullscreen & Landscape Orientation Lock Manager.
+// Unified Single Virtual Joystick Controller (Forward / Reverse / Left / Right for Walking, Cars, Aircraft & Free Cam!)
+// + Smooth Right-Half Touch Look Pad + Automatic Fullscreen & Landscape Orientation Lock Manager.
 
 export class MobileControls {
   constructor(onStateChange) {
@@ -9,14 +9,14 @@ export class MobileControls {
       navigator.maxTouchPoints > 0 ||
       /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-    this.moveX = 0;
-    this.moveZ = 0;
+    this.moveX = 0; // -1 (left) .. +1 (right)
+    this.moveZ = 0; // -1 (reverse/down) .. +1 (forward/up)
     this.moveY = 0;
     this.lookDeltaX = 0;
     this.lookDeltaY = 0;
     this.boost = false;
 
-    this.leftTouchId = null;
+    this.leftPointerId = null;
     this.rightTouchId = null;
     this.rightLast = null;
     this.autoFsArmed = false;
@@ -31,9 +31,6 @@ export class MobileControls {
     this.stickBase = document.getElementById('joy-move-base');
     this.stickKnob = document.getElementById('joy-move-knob');
     this.lookPad = document.getElementById('touch-look-pad');
-    this.btnUp = document.getElementById('btn-alt-up');
-    this.btnDown = document.getElementById('btn-alt-down');
-    this.btnBoost = document.getElementById('btn-mobile-boost');
     this.btnEnterFs = document.getElementById('btn-enter-landscape');
 
     const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -41,15 +38,15 @@ export class MobileControls {
       this.mobileLayer.classList.add('touch-active');
     }
 
-    // Left Virtual Thumbstick (Move forward/back/strafe)
+    // Single Unified Virtual Joystick (Pointer Events work seamlessly on Touch, Stylus & Mouse!)
     if (this.stickBase && this.stickKnob) {
-      const updateStick = (touch) => {
+      const updateStick = (clientX, clientY) => {
         const rect = this.stickBase.getBoundingClientRect();
         const cx = rect.left + rect.width * 0.5;
         const cy = rect.top + rect.height * 0.5;
-        const maxR = rect.width * 0.42;
-        let dx = touch.clientX - cx;
-        let dy = touch.clientY - cy;
+        const maxR = Math.max(18, rect.width * 0.42);
+        let dx = clientX - cx;
+        let dy = clientY - cy;
         const len = Math.hypot(dx, dy);
         if (len > maxR) {
           dx = (dx / len) * maxR;
@@ -57,41 +54,39 @@ export class MobileControls {
         }
         this.stickKnob.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
         this.moveX = dx / maxR;
-        this.moveZ = -dy / maxR; // Pushing stick up moves forward!
+        this.moveZ = -dy / maxR; // Pushing stick UP = Forward (+1), DOWN = Brake/Reverse (-1)!
       };
 
-      this.stickBase.addEventListener('touchstart', (e) => {
+      const resetStick = () => {
+        this.leftPointerId = null;
+        this.moveX = 0;
+        this.moveZ = 0;
+        this.stickKnob.style.transform = 'translate3d(0, 0, 0)';
+      };
+
+      this.stickBase.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        if (this.leftTouchId !== null) return;
-        const t = e.changedTouches[0];
-        this.leftTouchId = t.identifier;
-        updateStick(t);
+        e.stopPropagation();
+        if (this.leftPointerId !== null) return;
+        this.leftPointerId = e.pointerId;
+        this.stickBase.setPointerCapture?.(e.pointerId);
+        updateStick(e.clientX, e.clientY);
       }, { passive: false });
 
-      window.addEventListener('touchmove', (e) => {
-        if (this.leftTouchId === null) return;
-        for (const t of e.changedTouches) {
-          if (t.identifier === this.leftTouchId) {
-            updateStick(t);
-          }
-        }
+      this.stickBase.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== this.leftPointerId) return;
+        updateStick(e.clientX, e.clientY);
       }, { passive: true });
 
-      const endLeft = (e) => {
-        for (const t of e.changedTouches) {
-          if (t.identifier === this.leftTouchId) {
-            this.leftTouchId = null;
-            this.moveX = 0;
-            this.moveZ = 0;
-            this.stickKnob.style.transform = 'translate3d(0, 0, 0)';
-          }
-        }
-      };
-      window.addEventListener('touchend', endLeft, { passive: true });
-      window.addEventListener('touchcancel', endLeft, { passive: true });
+      this.stickBase.addEventListener('pointerup', (e) => {
+        if (e.pointerId === this.leftPointerId) resetStick();
+      }, { passive: true });
+      this.stickBase.addEventListener('pointercancel', (e) => {
+        if (e.pointerId === this.leftPointerId) resetStick();
+      }, { passive: true });
     }
 
-    // Right Look Touchpad (Smooth 360-degree yaw/pitch rotation)
+    // Right Touch Look Area (Smooth 360-degree camera yaw/pitch rotation)
     if (this.lookPad) {
       this.lookPad.addEventListener('touchstart', (e) => {
         e.preventDefault();
@@ -123,27 +118,15 @@ export class MobileControls {
       window.addEventListener('touchend', endRight, { passive: true });
       window.addEventListener('touchcancel', endRight, { passive: true });
     }
+  }
 
-    // Altitude Up/Down & Speed Boost buttons
-    const bindHold = (el, val) => {
-      if (!el) return;
-      const start = (e) => { e.preventDefault(); this.moveY = val; };
-      const stop = () => { if (this.moveY === val) this.moveY = 0; };
-      el.addEventListener('touchstart', start, { passive: false });
-      el.addEventListener('touchend', stop, { passive: true });
-      el.addEventListener('touchcancel', stop, { passive: true });
-      el.addEventListener('mousedown', start);
-      window.addEventListener('mouseup', stop);
-    };
-    bindHold(this.btnUp, 1);
-    bindHold(this.btnDown, -1);
-
-    if (this.btnBoost) {
-      this.btnBoost.addEventListener('click', () => {
-        this.boost = !this.boost;
-        this.btnBoost.setAttribute('aria-pressed', String(this.boost));
-        this.btnBoost.classList.toggle('active', this.boost);
-      });
+  /// Programmatic stick control (for automated QA verification of joystick-only driving/flying!)
+  setVirtualStick(x, z) {
+    this.moveX = Math.max(-1, Math.min(1, x));
+    this.moveZ = Math.max(-1, Math.min(1, z));
+    if (this.stickKnob && this.stickBase) {
+      const maxR = Math.max(18, (this.stickBase.getBoundingClientRect().width || 88) * 0.42);
+      this.stickKnob.style.transform = `translate3d(${(this.moveX * maxR).toFixed(1)}px, ${(-this.moveZ * maxR).toFixed(1)}px, 0)`;
     }
   }
 
@@ -157,20 +140,19 @@ export class MobileControls {
         root.webkitRequestFullscreen();
       }
     } catch (_) {
-      // Some browsers (iOS Safari) disallow requestFullscreen on non-video elements
+      // iOS Safari may restrict fullscreen on non-video elements
     }
     try {
       if (screen.orientation && screen.orientation.lock) {
         await screen.orientation.lock('landscape');
       }
     } catch (_) {
-      // Orientation lock requires fullscreen or standalone PWA display mode
+      // Orientation lock requires fullscreen or installed PWA standalone mode
     }
     this._updateOrientationPrompt();
   }
 
   _setupAutoFullscreenLandscape() {
-    // 1. Trigger automatically on the very first user gesture anywhere in the viewport
     const firstGesture = () => {
       if (this.autoFsArmed) return;
       this.autoFsArmed = true;
@@ -188,7 +170,6 @@ export class MobileControls {
       });
     }
 
-    // 2. Also attempt immediate orientation lock if launched as installed PWA (display: fullscreen)
     if (window.matchMedia('(display-mode: fullscreen)').matches || window.matchMedia('(display-mode: standalone)').matches) {
       try { screen.orientation?.lock?.('landscape').catch(() => {}); } catch (_) {}
     }

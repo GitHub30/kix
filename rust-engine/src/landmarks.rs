@@ -260,8 +260,13 @@ fn build_control_tower_and_mlit(
         opaque.add_oriented_box(Vec3::from_uvy(u_o, v_o, fy), u_ax, v_ax, up, 35.4, 21.4, 1.38, smoky_col, smoky_glass_mat);
         opaque.add_oriented_box(Vec3::from_uvy(u_o, v_o, fy + 1.55), u_ax, v_ax, up, 36.1, 22.1, 0.28, frame_col, base_panel_mat);
     }
-    // Iconic vertical concrete staircase core tower on SW end
+    // Iconic vertical concrete staircase core tower on SW end (with architectural horizontal floor reveals & glazed stairwell ribbon!)
     opaque.add_oriented_box(Vec3::from_uvy(u_o - 39.0, v_o, g_y + 18.5), u_ax, v_ax, up, 4.2, 18.0, 18.5, base_panel_col, base_panel_mat);
+    opaque.add_oriented_box(Vec3::from_uvy(u_o - 43.3, v_o, g_y + 18.5), u_ax, v_ax, up, 0.22, 6.2, 15.2, smoky_col, smoky_glass_mat);
+    for floor in 0..8 {
+        let fy = g_y + 3.6 + floor as f64 * 4.05;
+        opaque.add_oriented_box(Vec3::from_uvy(u_o - 39.0, v_o, fy), u_ax, v_ax, up, 4.45, 18.3, 0.22, frame_col, base_panel_mat);
+    }
     // Open-frame circular rooftop antenna guard ring + vertical communications antenna array!
     for k in 0..16 {
         let a0 = (k as f64 / 16.0) * std::f64::consts::TAU;
@@ -292,51 +297,161 @@ fn build_control_tower_and_mlit(
         glass.add_oriented_box(mid, u_ax, v_ax, up, half_len, 2.1, 1.15, smoky_col, cab_glass_mat);
     }
 
-    // --- I. Continuous Sweeping Elevated Curved Highway Viaduct extending cleanly past right edge (kix_control_tower.jpg!) ---
+    // --- I. Architecturally Faithful Elevated Viaduct (Sweeps cleanly to EAST/TERMINAL side of Control Tower matching kix_control_tower.jpg! ZERO skybridge clipping!) ---
     let road_col = pack_rgba8(64, 68, 74, 255);
     let road_mat = pack_mat(MAT_HIGHWAY, 0.80, 0.0, 0.0);
-    let mut prev_c = Vec3::default();
-    let v_segs = 28usize;
-    for s in 0..=v_segs {
-        let f = s as f64 / v_segs as f64;
-        // Sweeps continuously from u=-290 right across past u=-395 & behind the tower — ZERO floating truncated end!
-        let ang = -0.95 + f * 2.15;
-        let rad = 98.0;
-        let cu = -302.0 - ang.cos() * rad;
-        let cv = 186.0 + ang.sin() * rad;
-        let h_v = g_y + 12.6 + (1.0 - f) * 1.8;
-        let cur_c = Vec3::from_uvy(cu, cv, h_v);
-        if s > 0 {
-            let seg_d = cur_c.sub(prev_c);
-            let seg_l = seg_d.len();
-            let seg_f = seg_d.scale(1.0 / seg_l.max(0.01));
-            let seg_r = seg_f.cross(up).norm();
-            let seg_u = seg_r.cross(seg_f).norm();
-            let mid = prev_c.lerp(cur_c, 0.5);
-            opaque.add_oriented_box(mid.sub(Vec3::new(0.0, 0.95, 0.0)), seg_r, seg_f, seg_u, 6.2, seg_l * 0.54, 0.90, base_panel_col, base_panel_mat);
-            opaque.add_oriented_box(mid.add(Vec3::new(0.0, 0.05, 0.0)), seg_r, seg_f, seg_u, 5.8, seg_l * 0.54, 0.14, road_col, road_mat);
-            for &side_p in &[-6.1, 6.1] {
-                opaque.add_oriented_box(mid.add(seg_r.scale(side_p)).add(Vec3::new(0.0, 0.58, 0.0)), seg_r, seg_f, seg_u, 0.28, seg_l * 0.54, 0.58, frame_col, base_panel_mat);
+    let svc_road_mat = pack_mat(MAT_ARCH, 0.88, 0.0, 0.0);
+    // Smooth continuous spline waypoints in KIX (u, v, height_above_g_y):
+    // Strictly stays EAST of Control Tower (u >= -394 > u_t = -444.4 -> >= 42m clear of Tower & MLIT skybridges!):
+    // Rises seamlessly from Island 1 Spine Boulevard (v=245, u=-185 -> -335) -> sweeps dramatically past east side of Tower -> merges into T1 4F Viaduct at (-78, 104, 14.0)!
+    let ctrl_pts: &[(f64, f64, f64)] = &[
+        (-160.0, 245.0,  0.25),
+        (-245.0, 245.0,  2.10),
+        (-322.0, 238.0,  6.20),
+        (-376.0, 212.0, 10.60),
+        (-394.0, 174.0, 13.00),
+        (-374.0, 136.0, 13.70),
+        (-318.0, 112.0, 13.95),
+        (-210.0, 104.0, 14.00),
+        ( -78.0, 104.0, 14.00),
+    ];
+    let eval_spline = |pts: &[(f64, f64, f64)], t_global: f64| -> (f64, f64, f64) {
+        let n = pts.len() - 1;
+        let scaled = (t_global * n as f64).clamp(0.0, n as f64 - 1e-6);
+        let idx = scaled.floor() as usize;
+        let f = scaled - idx as f64;
+        let p0 = pts[idx.saturating_sub(1)];
+        let p1 = pts[idx];
+        let p2 = pts[(idx + 1).min(n)];
+        let p3 = pts[(idx + 2).min(n)];
+        let cr = |a: f64, b: f64, c: f64, d: f64| -> f64 {
+            let f2 = f * f;
+            let f3 = f2 * f;
+            0.5 * ((2.0 * b) + (-a + c) * f + (2.0 * a - 5.0 * b + 4.0 * c - d) * f2 + (-a + 3.0 * b - 3.0 * c + d) * f3)
+        };
+        (cr(p0.0, p1.0, p2.0, p3.0), cr(p0.1, p1.1, p2.1, p3.1), cr(p0.2, p1.2, p2.2, p3.2).max(0.25))
+    };
+
+    let build_viaduct_spline = |op: &mut MeshBuilder, pts: &[(f64, f64, f64)], steps: usize, half_w: f64| {
+        let mut prev_l = Vec3::default();
+        let mut prev_r = Vec3::default();
+        let mut prev_lb = Vec3::default();
+        let mut prev_rb = Vec3::default();
+        let mut cum_d = 0.0f64;
+        let mut prev_c = Vec3::default();
+
+        for s in 0..=steps {
+            let t = s as f64 / steps as f64;
+            let (cu, cv, ch) = eval_spline(pts, t);
+            let (nu, nv, nh) = eval_spline(pts, (t + 0.004).min(1.0));
+            let (pu, pv, ph) = eval_spline(pts, (t - 0.004).max(0.0));
+            let cur_c = Vec3::from_uvy(cu, cv, g_y + ch);
+            let tang = Vec3::from_uvy(nu - pu, nv - pv, nh - ph).norm();
+            let side = Vec3::new(-tang.z, 0.0, tang.x).norm();
+
+            let girder_d = (ch - 0.22).clamp(0.18, 1.55);
+            let pl = cur_c.sub(side.scale(half_w));
+            let pr = cur_c.add(side.scale(half_w));
+            let plb = cur_c.sub(side.scale(half_w - 0.65)).sub(Vec3::new(0.0, girder_d, 0.0));
+            let prb = cur_c.add(side.scale(half_w - 0.65)).sub(Vec3::new(0.0, girder_d, 0.0));
+
+            if s > 0 {
+                let seg_len = cur_c.sub(prev_c).len();
+                let d0 = cum_d as f32;
+                cum_d += seg_len;
+                let d1 = cum_d as f32;
+                op.add_quad_up(prev_l, pl, pr, prev_r, [-1.0, d0], [-1.0, d1], [1.0, d1], [1.0, d0], road_col, road_mat);
+                let rail_h = (ch * 0.35).clamp(0.28, 0.95);
+                let pl_t = pl.add(Vec3::new(0.0, rail_h, 0.0));
+                let pr_t = pr.add(Vec3::new(0.0, rail_h, 0.0));
+                let ppl_t = prev_l.add(Vec3::new(0.0, rail_h, 0.0));
+                let ppr_t = prev_r.add(Vec3::new(0.0, rail_h, 0.0));
+                op.add_quad(prev_lb, plb, pl_t, ppl_t, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], base_panel_col, base_panel_mat);
+                op.add_quad(pl_t, plb, prev_lb, ppl_t, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], frame_col, base_panel_mat);
+                op.add_quad(pr_t, prb, prev_rb, ppr_t, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], base_panel_col, base_panel_mat);
+                op.add_quad(prev_rb, prb, pr_t, ppr_t, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], frame_col, base_panel_mat);
+                op.add_quad(prev_rb, prb, plb, prev_lb, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], base_panel_col, base_panel_mat);
+
+                if ch < 3.4 {
+                    let gl = Vec3::new(pl.x, g_y, pl.z);
+                    let gr = Vec3::new(pr.x, g_y, pr.z);
+                    let pgl = Vec3::new(prev_l.x, g_y, prev_l.z);
+                    let pgr = Vec3::new(prev_r.x, g_y, prev_r.z);
+                    op.add_quad(pgl, gl, plb, prev_lb, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], base_panel_col, base_panel_mat);
+                    op.add_quad(prev_rb, prb, gr, pgr, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], base_panel_col, base_panel_mat);
+                }
             }
+
+            if s % 5 == 0 && ch > 3.2 && s < steps {
+                op.add_tube(Vec3::from_uvy(cu, cv, g_y), Vec3::from_uvy(cu, cv, g_y + ch - 1.35), 1.15, 1.05, 12, false, base_panel_col, base_panel_mat);
+                op.add_oriented_box(Vec3::from_uvy(cu, cv, g_y + ch - 1.75), side, tang, up, half_w * 0.68, 1.35, 0.55, base_panel_col, base_panel_mat);
+                let lp_base = pr.add(Vec3::new(0.0, 0.85, 0.0));
+                op.add_tube(lp_base, lp_base.add(Vec3::new(0.0, 6.8, 0.0)), 0.11, 0.07, 6, false, frame_col, alu_mat);
+            }
+            prev_l = pl;
+            prev_r = pr;
+            prev_lb = plb;
+            prev_rb = prb;
+            prev_c = cur_c;
         }
-        if s % 4 == 0 && s > 0 && s < v_segs {
-            opaque.add_tube(Vec3::from_uvy(cu, cv, g_y), Vec3::from_uvy(cu, cv, h_v - 1.6), 1.15, 1.05, 10, false, base_panel_col, base_panel_mat);
-            opaque.add_oriented_box(Vec3::from_uvy(cu, cv, h_v - 1.9), u_ax, v_ax, up, 4.2, 1.4, 0.55, base_panel_col, base_panel_mat);
-            let lp_base = cur_c.add(Vec3::new(0.0, 1.1, 0.0));
-            opaque.add_tube(lp_base, lp_base.add(Vec3::new(0.0, 7.0, 0.0)), 0.11, 0.07, 5, false, frame_col, alu_mat);
+    };
+
+    // Main sweeping Control Tower East Interchange -> T1 4F Viaduct ramp!
+    build_viaduct_spline(opaque, ctrl_pts, 48, 6.2);
+
+    // Secondary return off-ramp descending smoothly from T1 4F curve cleanly into T1 1F Arrivals Boulevard (v=128.0)!
+    let return_pts: &[(f64, f64, f64)] = &[
+        (-318.0, 112.0, 13.85),
+        (-284.0, 122.0, 11.40),
+        (-235.0, 128.0,  6.80),
+        (-170.0, 128.0,  2.60),
+        (-105.0, 128.0,  0.25),
+    ];
+    build_viaduct_spline(opaque, return_pts, 28, 4.8);
+
+    // Continuous Ground-Level Island 1 Landside Ring Boulevard connecting Cargo <-> Control Tower <-> Aeroplaza/Station <-> Sky Gate Bridge R!
+    let add_ground_road = |op: &mut MeshBuilder, u0: f64, v0: f64, u1: f64, v1: f64, hw: f64, y_off: f64, mat: u32| {
+        let p0 = Vec3::from_uvy(u0, v0, g_y + y_off);
+        let p1 = Vec3::from_uvy(u1, v1, g_y + y_off);
+        let d = p1.sub(p0);
+        let len = d.len();
+        if len < 0.5 { return; }
+        let fwd = d.scale(1.0 / len);
+        let side = Vec3::new(-fwd.z, 0.0, fwd.x);
+        let segs = ((len / 90.0).ceil() as usize).max(1);
+        for k in 0..segs {
+            let f0 = k as f64 / segs as f64;
+            let f1 = (k + 1) as f64 / segs as f64;
+            let q0 = p0.lerp(p1, f0);
+            let q1 = p0.lerp(p1, f1);
+            let d0 = (f0 * len) as f32;
+            let d1 = (f1 * len) as f32;
+            op.add_quad_up(
+                q0.sub(side.scale(hw)), q1.sub(side.scale(hw)),
+                q1.add(side.scale(hw)), q0.add(side.scale(hw)),
+                [-1.0, d0], [-1.0, d1], [1.0, d1], [1.0, d0],
+                road_col, mat,
+            );
         }
-        prev_c = cur_c;
-    }
+    };
+    // Main Landside Spine Boulevard (v = 245m, unbroken from Cargo u=-1100 through Aeroplaza & Station seamlessly into C1-tangent Sky Gate Ramp at u=+1360!)
+    add_ground_road(opaque, -1100.0, 245.0, 1360.0, 245.0, 9.2, 0.25, road_mat);
+    // Clean matte Control Tower Perimeter Service Road (v = 180.5m -> ZERO zebra highway dashes!) curving smoothly into T1 1F Arrivals Boulevard (v = 128m)!
+    add_ground_road(opaque, -595.0, 180.5, -365.0, 180.5, 5.2, 0.23, svc_road_mat);
+    add_ground_road(opaque, -590.0, 180.5, -590.0, 245.0, 5.2, 0.24, svc_road_mat);
+    add_ground_road(opaque, -365.0, 180.5, -240.0, 128.0, 5.2, 0.23, svc_road_mat);
+    add_ground_road(opaque, -240.0, 128.0, 740.0, 128.0, 7.2, 0.25, road_mat);
+    add_ground_road(opaque, 740.0, 128.0, 920.0, 245.0, 7.2, 0.24, svc_road_mat);
+
     // Clean perimeter security fence + open mowed green lawn in front of MLIT (matching kix_control_tower.jpg!)
-    // Natural matte coastal trees grouped ONLY on the right side by the highway viaduct (NO lollipop row blocking MLIT!)
     let fence_col = pack_rgba8(142, 148, 156, 255);
-    opaque.add_oriented_box(Vec3::from_uvy(-468.0, 186.0, g_y + 1.15), u_ax, v_ax, up, 62.0, 0.08, 0.06, fence_col, alu_mat);
-    opaque.add_oriented_box(Vec3::from_uvy(-468.0, 186.0, g_y + 0.55), u_ax, v_ax, up, 62.0, 0.08, 0.06, fence_col, alu_mat);
+    opaque.add_oriented_box(Vec3::from_uvy(-468.0, 188.0, g_y + 1.15), u_ax, v_ax, up, 62.0, 0.08, 0.06, fence_col, alu_mat);
+    opaque.add_oriented_box(Vec3::from_uvy(-468.0, 188.0, g_y + 0.55), u_ax, v_ax, up, 62.0, 0.08, 0.06, fence_col, alu_mat);
     for fp in 0..17 {
         let fu = -528.0 + fp as f64 * 7.5;
-        opaque.add_tube(Vec3::from_uvy(fu, 186.0, g_y + 0.12), Vec3::from_uvy(fu, 186.0, g_y + 1.75), 0.06, 0.06, 5, false, fence_col, alu_mat);
+        opaque.add_tube(Vec3::from_uvy(fu, 188.0, g_y + 0.12), Vec3::from_uvy(fu, 188.0, g_y + 1.75), 0.06, 0.06, 5, false, fence_col, alu_mat);
     }
-    for (ti, &(tu, tv, sc)) in [(-398.0, 189.0, 1.15), (-388.0, 193.0, 0.92), (-376.0, 187.0, 1.05), (-364.0, 192.0, 0.88), (-352.0, 185.0, 1.18)].iter().enumerate() {
+    for (ti, &(tu, tv, sc)) in [(-398.0, 192.0, 1.15), (-388.0, 197.0, 0.92), (-376.0, 190.0, 1.05), (-364.0, 196.0, 0.88), (-352.0, 189.0, 1.18)].iter().enumerate() {
         add_organic_tree(opaque, Vec3::from_uvy(tu, tv, g_y + 0.12), sc, (ti * 5 + 3) as u32);
     }
 }
@@ -396,9 +511,9 @@ fn build_aeroplaza_and_hotel(
     let v_ax = Vec3::new(AXIS_VX, 0.0, AXIS_VZ);
     let up = Vec3::new(0.0, 1.0, 0.0);
 
-    let white_panel = pack_rgba8(224, 228, 232, 255);
-    let concrete_grey = pack_rgba8(186, 190, 194, 255);
-    let panel_mat = pack_mat(MAT_ARCH, 0.56, 0.14, 0.0);
+    let white_panel = pack_rgba8(168, 172, 176, 255);
+    let concrete_grey = pack_rgba8(146, 150, 154, 255);
+    let panel_mat = pack_mat(MAT_ARCH, 0.78, 0.04, 0.0);
     let steel_dark = pack_rgba8(54, 62, 72, 255);
     let steel_mat = pack_mat(MAT_TRUSS, 0.36, 0.62, 0.0);
     let glass_wall = pack_rgba8(74, 114, 142, 255);
@@ -606,9 +721,22 @@ fn build_kansai_station(
     for &sv in &[v_c - 34.0, v_c + 34.0] {
         glass.add_oriented_box(Vec3::from_uvy(u_c, sv, g_y + 6.2), u_ax, v_ax, up, 96.0, 0.3, 5.0, glass_col, glass_mat);
     }
+    // Glazed architectural SW & NE gable end walls + vertical mullions so Station is never a blank grey slab!
+    let steel_col = pack_rgba8(96, 104, 114, 255);
+    let steel_mat = pack_mat(MAT_TRUSS, 0.36, 0.72, 0.0);
+    for &su in &[u0 + 0.5, u1 - 0.5] {
+        glass.add_oriented_box(Vec3::from_uvy(su, v_c, g_y + 7.2), u_ax, v_ax, up, 0.35, 33.5, 6.4, glass_col, glass_mat);
+        for mv in -4..=4 {
+            let vp = v_c + mv as f64 * 7.8;
+            let f_arc = ((vp - (v_c - 35.0)) / 70.0).clamp(0.0, 1.0);
+            let h_arc = 11.2 + (f_arc * std::f64::consts::PI).sin() * 6.8;
+            opaque.add_tube(Vec3::from_uvy(su, vp, g_y + 0.5), Vec3::from_uvy(su, vp, g_y + h_arc), 0.22, 0.22, 6, false, steel_col, steel_mat);
+        }
+    }
     emissive.add_oriented_box(Vec3::from_uvy(u_c, v_c, g_y + 11.5), u_ax, v_ax, up, 88.0, 2.0, 0.15, light_col, pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.85));
 
-    // Emit island-side railway ballast ONLY strictly on Island 1 land (skip marine bridge section -> ZERO brown ribbon in Osaka Bay!)
+    // Emit island-side railway ballast ONLY inside the real Kansai Station -> Sky Gate rail corridor (u >= -18, v in [144..216])!
+    // Eliminates stray disconnected brown stripes cutting under the Control Tower interchange!
     for &(start, len) in RAIL_RANGES {
         let slice = &RAIL_PTS[start as usize..(start + len) as usize];
         let on_land: Vec<[i32; 2]> = slice
@@ -617,8 +745,9 @@ fn build_kansai_station(
             .filter(|p| {
                 let x = p[0] as f64 * 0.001;
                 let z = p[1] as f64 * 0.001;
+                let u = x * AXIS_UX + z * AXIS_UZ;
                 let v = x * AXIS_VX + z * AXIS_VZ;
-                v > -780.0
+                u >= -22.0 && v >= 142.0 && v <= 218.0
             })
             .collect();
         if on_land.len() >= 2 {
@@ -644,7 +773,6 @@ fn build_skygate_bridge_r(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder, 
     let pier_col = pack_rgba8(192, 196, 198, 255);
     let pier_mat = pack_mat(MAT_SEAWALL, 0.80, 0.04, 0.0);
     let rail_col = pack_rgba8(92, 82, 72, 255);
-    // Warm sodium-amber bridge streetlamps (forms continuous glowing golden ribbon across Osaka Bay at night!)
     let lamp_col = pack_rgba8(255, 196, 98, 255);
     let light_mat = pack_mat(MAT_EMISSIVE, 0.15, 0.0, 1.0);
 
@@ -681,7 +809,6 @@ fn build_skygate_bridge_r(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder, 
             let dp = ((i - 1) as f64 / bays as f64 * total_len) as f32;
             let d = dist as f32;
             opaque.add_quad_up(prev_ul, ul, ur, prev_ur, [-1.0, dp], [-1.0, d], [1.0, d], [1.0, dp], deck_col, deck_mat);
-            // Road side guardrail parapets
             opaque.add_quad(prev_ul.sub(Vec3::new(0.0, 1.3, 0.0)), ul.sub(Vec3::new(0.0, 1.3, 0.0)), ul.add(Vec3::new(0.0, 1.2, 0.0)), prev_ul.add(Vec3::new(0.0, 1.2, 0.0)), [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], pier_col, steel_mat);
             opaque.add_quad(ul.sub(Vec3::new(0.0, 1.3, 0.0)), prev_ul.sub(Vec3::new(0.0, 1.3, 0.0)), prev_ul.add(Vec3::new(0.0, 1.2, 0.0)), ul.add(Vec3::new(0.0, 1.2, 0.0)), [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], pier_col, steel_mat);
             opaque.add_quad(ur.sub(Vec3::new(0.0, 1.3, 0.0)), prev_ur.sub(Vec3::new(0.0, 1.3, 0.0)), prev_ur.add(Vec3::new(0.0, 1.2, 0.0)), ur.add(Vec3::new(0.0, 1.2, 0.0)), [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], pier_col, steel_mat);
@@ -720,7 +847,6 @@ fn build_skygate_bridge_r(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder, 
             );
         }
 
-        // Central median twin highway streetlamps (unlit architectural silver in daylight, blazing golden ribbon at dusk/night!)
         let lamp_night_mat = pack_mat(MAT_EMISSIVE, 0.20, 0.0, 0.68);
         let lamp_base = base_c.add(Vec3::new(0.0, y_top, 0.0));
         let lamp_top = lamp_base.add(Vec3::new(0.0, 9.2, 0.0));
@@ -729,7 +855,6 @@ fn build_skygate_bridge_r(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder, 
         emissive.add_ellipsoid(lamp_top.sub(right.scale(1.9)), 1.20, 0.55, 1.20, 5, 4, 0.0, std::f64::consts::PI, lamp_col, lamp_night_mat);
         emissive.add_ellipsoid(lamp_top.add(right.scale(1.9)), 1.20, 0.55, 1.20, 5, 4, 0.0, std::f64::consts::PI, lamp_col, lamp_night_mat);
         if i > 0 {
-            // Sleek neutral median barrier in midday that glows warm golden-amber from 1520m night aerial view!
             let mid_deck = prev_ul.lerp(prev_ur, 0.5).lerp(ul.lerp(ur, 0.5), 0.5).add(Vec3::new(0.0, 0.42, 0.0));
             emissive.add_oriented_box(mid_deck, right, fwd, up, 0.48, (total_len / bays as f64) * 0.46, 0.36, lamp_col, pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.62));
         }
@@ -740,39 +865,91 @@ fn build_skygate_bridge_r(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder, 
         prev_br = br;
     }
 
-    // Seamless pier-supported Island 1 approach viaduct extending cleanly backward from p_isl (ZERO overlapping Z-fighting ramps!)
-    let app_segs = 14usize;
-    let mut prev_al = p_isl.sub(right.scale(hw)).add(Vec3::new(0.0, 14.5, 0.0));
-    let mut prev_ar = p_isl.add(right.scale(hw)).add(Vec3::new(0.0, 14.5, 0.0));
+    // Seamless C1-TANGENT pier-supported Island 1 approach viaduct descending smoothly ALL THE WAY DOWN to Spine Boulevard!
+    // p_ctrl2 sits strictly on v=245.0 -> curve arrives at (u=+1360, v=+245, y=g_y+0.25) with EXACT tangent (-1, 0) & width 9.2m -> ZERO corner notch or Z-fighting!
+    let p_end_b = Vec3::from_uvy(1360.0, 245.0, g_y + 0.25);
+    let p_ctrl1 = p_isl.sub(fwd.scale(340.0)).add(Vec3::new(0.0, 11.8, 0.0));
+    let p_ctrl2 = Vec3::from_uvy(1585.0, 245.0, g_y + 2.4);
+    let p_start_b = Vec3::new(p_isl.x, 14.5, p_isl.z);
+    let app_segs = 44usize;
+    let mut prev_al = p_start_b.sub(right.scale(hw));
+    let mut prev_ar = p_start_b.add(right.scale(hw));
+    let mut prev_c = p_start_b;
+    let mut cum_d = 0.0f64;
+
+    let bez_pt = |f: f64| -> Vec3 {
+        let omt = 1.0 - f;
+        let w0 = omt * omt * omt;
+        let w1 = 3.0 * omt * omt * f;
+        let w2 = 3.0 * omt * f * f;
+        let w3 = f * f * f;
+        Vec3::new(
+            p_start_b.x * w0 + p_ctrl1.x * w1 + p_ctrl2.x * w2 + p_end_b.x * w3,
+            (p_start_b.y * w0 + p_ctrl1.y * w1 + p_ctrl2.y * w2 + p_end_b.y * w3).max(g_y + 0.25),
+            p_start_b.z * w0 + p_ctrl1.z * w1 + p_ctrl2.z * w2 + p_end_b.z * w3,
+        )
+    };
+    let u_ax = Vec3::new(AXIS_UX, 0.0, AXIS_UZ);
+    let v_ax = Vec3::new(AXIS_VX, 0.0, AXIS_VZ);
+
     for s in 1..=app_segs {
         let f = s as f64 / app_segs as f64;
-        let back_d = f * 340.0;
-        let y_a = 14.5 - f * 4.2;
-        let curve_r = f * f * 58.0; // Sweeps gracefully onto Island 1 landside interchange
-        let c_pt = p_isl.sub(fwd.scale(back_d)).add(right.scale(curve_r));
-        let cur_l = c_pt.sub(right.scale(hw)).add(Vec3::new(0.0, y_a, 0.0));
-        let cur_r = c_pt.add(right.scale(hw)).add(Vec3::new(0.0, y_a, 0.0));
-        let d0 = -((s - 1) as f64 / app_segs as f64 * 340.0) as f32;
-        let d1 = -(back_d as f32);
+        let c_pt = bez_pt(f);
+        let tang = if s == app_segs {
+            // Exact C1 tangent matching straight Spine Boulevard along -U!
+            u_ax.scale(-1.0)
+        } else {
+            bez_pt((f + 0.008).min(1.0)).sub(bez_pt((f - 0.008).max(0.0))).norm()
+        };
+        let side = Vec3::new(-tang.z, 0.0, tang.x).norm();
+        // Smoothly taper width from 14.8m bridge deck to exact 9.2m highway boulevard half-width!
+        let cur_hw = hw * (1.0 - f) + 9.2 * f;
+        let cur_l = c_pt.sub(side.scale(cur_hw));
+        let cur_r = c_pt.add(side.scale(cur_hw));
+        let seg_l = c_pt.sub(prev_c).len();
+        let d0 = -(cum_d as f32);
+        cum_d += seg_l;
+        let d1 = -(cum_d as f32);
         opaque.add_quad_up(cur_l, prev_al, prev_ar, cur_r, [-1.0, d1], [-1.0, d0], [1.0, d0], [1.0, d1], deck_col, deck_mat);
-        // Solid concrete girder walls & piers
-        opaque.add_quad(cur_l.sub(Vec3::new(0.0, 1.5, 0.0)), prev_al.sub(Vec3::new(0.0, 1.5, 0.0)), prev_al.add(Vec3::new(0.0, 0.9, 0.0)), cur_l.add(Vec3::new(0.0, 0.9, 0.0)), [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], pier_col, pier_mat);
-        opaque.add_quad(prev_ar.sub(Vec3::new(0.0, 1.5, 0.0)), cur_r.sub(Vec3::new(0.0, 1.5, 0.0)), cur_r.add(Vec3::new(0.0, 0.9, 0.0)), prev_ar.add(Vec3::new(0.0, 0.9, 0.0)), [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], pier_col, pier_mat);
-        if s % 2 == 0 {
-            for &sgn in &[-8.0, 8.0] {
-                let p_col = c_pt.add(right.scale(sgn));
-                opaque.add_tube(Vec3::new(p_col.x, g_y - 0.5, p_col.z), Vec3::new(p_col.x, y_a - 1.2, p_col.z), 1.05, 0.95, 8, false, pier_col, pier_mat);
+        let drop_h = (c_pt.y - g_y).clamp(0.15, 1.6);
+        let rail_h = ((c_pt.y - g_y) * 0.28).clamp(0.24, 0.95);
+        opaque.add_quad(cur_l.sub(Vec3::new(0.0, drop_h, 0.0)), prev_al.sub(Vec3::new(0.0, drop_h, 0.0)), prev_al.add(Vec3::new(0.0, rail_h, 0.0)), cur_l.add(Vec3::new(0.0, rail_h, 0.0)), [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], pier_col, pier_mat);
+        opaque.add_quad(prev_ar.sub(Vec3::new(0.0, drop_h, 0.0)), cur_r.sub(Vec3::new(0.0, drop_h, 0.0)), cur_r.add(Vec3::new(0.0, rail_h, 0.0)), prev_ar.add(Vec3::new(0.0, rail_h, 0.0)), [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], pier_col, pier_mat);
+        if s % 4 == 0 && (c_pt.y - g_y) > 2.2 {
+            for &sgn in &[-cur_hw * 0.55, cur_hw * 0.55] {
+                let p_col = c_pt.add(side.scale(sgn));
+                opaque.add_tube(Vec3::new(p_col.x, g_y - 0.5, p_col.z), Vec3::new(p_col.x, c_pt.y - 1.2, p_col.z), 1.05, 0.95, 10, false, pier_col, pier_mat);
             }
-            let lp_b = c_pt.add(Vec3::new(0.0, y_a, 0.0));
+            let lp_b = c_pt;
             let lp_t = lp_b.add(Vec3::new(0.0, 8.6, 0.0));
-            opaque.add_tube(lp_b, lp_t, 0.14, 0.09, 5, false, steel_col, steel_mat);
+            opaque.add_tube(lp_b, lp_t, 0.14, 0.09, 6, false, steel_col, steel_mat);
             emissive.add_ellipsoid(lp_t, 0.72, 0.36, 0.72, 4, 3, 0.0, std::f64::consts::PI, lamp_col, pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.68));
         }
         prev_al = cur_l;
         prev_ar = cur_r;
+        prev_c = c_pt;
     }
 
-    // Keep distant Island-side interchange ramps well away from the Sky Gate Bridge R abutment (zero deck intersection!)
+    // Authentic Sky Gate Island 1 Paved Toll Gate Apron (strictly inside Island 1 seawall!) + Toll Canopy & Green Overhead Sign Gantry!
+    let plaza_col = pack_rgba8(116, 120, 126, 255);
+    let plaza_mat = pack_mat(MAT_ARCH, 0.88, 0.0, 0.0);
+    opaque.add_oriented_box(Vec3::from_uvy(1285.0, 245.0, g_y + 0.08), u_ax, v_ax, up, 48.0, 17.5, 0.06, plaza_col, plaza_mat);
+    // Toll Plaza Canopy at u = 1285, v = 245
+    let toll_u = 1285.0;
+    opaque.add_oriented_box(Vec3::from_uvy(toll_u, 245.0, g_y + 6.4), u_ax, v_ax, up, 6.2, 14.5, 0.65, pack_rgba8(226, 232, 238, 255), steel_mat);
+    opaque.add_oriented_box(Vec3::from_uvy(toll_u - 6.3, 245.0, g_y + 6.4), u_ax, v_ax, up, 0.15, 14.2, 0.45, pack_rgba8(24, 118, 68, 255), plaza_mat);
+    opaque.add_oriented_box(Vec3::from_uvy(toll_u + 6.3, 245.0, g_y + 6.4), u_ax, v_ax, up, 0.15, 14.2, 0.45, pack_rgba8(24, 118, 68, 255), plaza_mat);
+    for &tv in &[232.0, 238.5, 245.0, 251.5, 258.0] {
+        opaque.add_oriented_box(Vec3::from_uvy(toll_u, tv, g_y + 1.45), u_ax, v_ax, up, 2.2, 0.72, 1.45, pier_col, pier_mat);
+        opaque.add_tube(Vec3::from_uvy(toll_u, tv, g_y + 2.8), Vec3::from_uvy(toll_u, tv, g_y + 6.2), 0.24, 0.24, 8, false, steel_col, steel_mat);
+    }
+    // Expressway Overhead Green Gantry at u = 1435, v = 245
+    let g_pt = bez_pt(0.86);
+    opaque.add_tube(g_pt.add(v_ax.scale(-12.5)).sub(Vec3::new(0.0, g_pt.y - g_y, 0.0)), g_pt.add(v_ax.scale(-12.5)).add(Vec3::new(0.0, 7.6, 0.0)), 0.28, 0.24, 8, false, steel_col, steel_mat);
+    opaque.add_tube(g_pt.add(v_ax.scale( 12.5)).sub(Vec3::new(0.0, g_pt.y - g_y, 0.0)), g_pt.add(v_ax.scale( 12.5)).add(Vec3::new(0.0, 7.6, 0.0)), 0.28, 0.24, 8, false, steel_col, steel_mat);
+    opaque.add_tube(g_pt.add(v_ax.scale(-12.5)).add(Vec3::new(0.0, 7.4, 0.0)), g_pt.add(v_ax.scale(12.5)).add(Vec3::new(0.0, 7.4, 0.0)), 0.26, 0.26, 8, false, steel_col, steel_mat);
+    opaque.add_oriented_box(g_pt.add(Vec3::new(0.0, 7.2, 0.0)), u_ax, v_ax, up, 0.22, 6.2, 1.45, pack_rgba8(18, 114, 62, 255), plaza_mat);
+
     let _ = (BRIDGE_META, BRIDGE_PTS, light_mat);
 }
 
@@ -890,14 +1067,13 @@ fn build_terminal2(
         emissive.add_oriented_box(top, u_ax, v_ax, up, 2.2, 0.65, 0.45, flood_col, flood_mat);
     }
 
-    // Manicured green coastal lawn + concrete curb + paved perimeter road in front of Control Tower & MLIT (matches kix_control_tower.jpg!)
-    let lawn_col = pack_rgba8(68, 108, 52, 255);
-    let lawn_mat = pack_mat(MAT_ARCH, 0.94, 0.0, 0.0);
-    let curb_col = pack_rgba8(194, 198, 202, 255);
+    // Natural coastal olive-green turf verge + beveled concrete curb in front of Control Tower & MLIT (matches kix_control_tower.jpg!)
+    let lawn_col = pack_rgba8(116, 128, 92, 255);
+    let lawn_mat = pack_mat(MAT_GRASS, 0.94, 0.0, 0.0);
+    let curb_col = pack_rgba8(186, 190, 194, 255);
     let curb_mat = pack_mat(MAT_ARCH, 0.80, 0.0, 0.0);
-    opaque.add_oriented_box(Vec3::from_uvy(-445.0, 142.0, g_y + 0.14), u_ax, v_ax, up, 128.0, 32.0, 0.08, lawn_col, lawn_mat);
-    opaque.add_oriented_box(Vec3::from_uvy(-445.0, 174.0, g_y + 0.22), u_ax, v_ax, up, 128.0, 0.45, 0.12, curb_col, curb_mat);
-    opaque.add_oriented_box(Vec3::from_uvy(-445.0, 180.5, g_y + 0.16), u_ax, v_ax, up, 128.0, 6.2, 0.06, pack_rgba8(58, 62, 68, 255), curb_mat);
+    opaque.add_oriented_box(Vec3::from_uvy(-462.0, 148.0, g_y + 0.11), u_ax, v_ax, up, 118.0, 26.0, 0.05, lawn_col, lawn_mat);
+    opaque.add_oriented_box(Vec3::from_uvy(-462.0, 174.0, g_y + 0.16), u_ax, v_ax, up, 118.0, 0.42, 0.09, curb_col, curb_mat);
 }
 
 fn build_fuel_tanks(opaque: &mut MeshBuilder, g_y: f64) {
@@ -970,6 +1146,25 @@ fn build_osm_buildings(
     let obs_red = pack_rgba8(255, 42, 34, 255);
     let light_mat = pack_mat(MAT_EMISSIVE, 0.2, 0.0, 1.0);
 
+    // Precompute 28 exact sample points along the Sky Gate Bridge R Island 1 approach Bezier curve for 100% highway-corridor building exclusion!
+    let b_isl = Vec3::new(1868.0, 0.0, -362.0);
+    let b_main = Vec3::new(4609.0, 0.0, 2193.0);
+    let b_fwd = b_main.sub(b_isl).norm();
+    let b_end = Vec3::from_uvy(1360.0, 245.0, 0.0);
+    let b_c1 = b_isl.sub(b_fwd.scale(340.0));
+    let b_c2 = Vec3::from_uvy(1585.0, 245.0, 0.0);
+    let ramp_pts: Vec<(f64, f64)> = (0..=28).map(|s| {
+        let f = s as f64 / 28.0;
+        let omt = 1.0 - f;
+        let (w0, w1, w2, w3) = (omt * omt * omt, 3.0 * omt * omt * f, 3.0 * omt * f * f, f * f * f);
+        (
+            b_isl.x * w0 + b_c1.x * w1 + b_c2.x * w2 + b_end.x * w3,
+            b_isl.z * w0 + b_c1.z * w1 + b_c2.z * w2 + b_end.z * w3,
+        )
+    }).collect();
+    let band_dark = pack_rgba8(48, 56, 66, 255);
+    let coping_col = pack_rgba8(214, 218, 224, 255);
+
     for &(start, len, style, h_mm) in BLDG_META {
         let slice = &BLDG_PTS[start as usize..(start + len) as usize];
         let mut cx = 0.0;
@@ -978,6 +1173,7 @@ fn build_osm_buildings(
         let mut max_x = f64::MIN;
         let mut min_z = f64::MAX;
         let mut max_z = f64::MIN;
+        let mut hits_ramp = false;
         for p in slice {
             let x = p[0] as f64 * 0.001;
             let z = p[1] as f64 * 0.001;
@@ -987,12 +1183,17 @@ fn build_osm_buildings(
             max_x = max_x.max(x);
             min_z = min_z.min(z);
             max_z = max_z.max(z);
+            for &(rx, rz) in &ramp_pts {
+                if (x - rx).hypot(z - rz) < 48.0 {
+                    hits_ramp = true;
+                    break;
+                }
+            }
         }
         let inv = 1.0 / slice.len() as f64;
         cx *= inv;
         cz *= inv;
 
-        // Project centroid into KIX runway UV coordinates and skip generic OSM extrusions inside custom bespoke landmarks!
         let cu = cx * AXIS_UX + cz * AXIS_UZ;
         let cv = cx * AXIS_VX + cz * AXIS_VZ;
         let in_t2 = cu > -825.0 && cu < -340.0 && cv > 860.0 && cv < 1155.0;
@@ -1000,26 +1201,28 @@ fn build_osm_buildings(
         let in_tower = cu > -530.0 && cu < -415.0 && cv > 190.0 && cv < 255.0;
         let in_aeroplaza = cu > -5.0 && cu < 210.0 && cv > 250.0 && cv < 335.0;
         let in_station = cu > -30.0 && cu < 190.0 && cv > 138.0 && cv < 220.0;
-        if in_t2 || in_t1 || in_tower || in_aeroplaza || in_station {
+        let in_boulevard = cu > -1120.0 && cu < 1460.0 && cv > 206.0 && cv < 284.0;
+        let in_curb_blvd = cu > -260.0 && cu < 760.0 && cv > 106.0 && cv < 148.0;
+        let in_toll_plaza = cu > 1130.0 && cu < 1500.0 && cv > 190.0 && cv < 302.0;
+        if in_t2 || in_t1 || in_tower || in_aeroplaza || in_station || in_boulevard || in_curb_blvd || in_toll_plaza || hits_ramp {
             continue;
         }
 
         let h = h_mm as f64 * 0.001;
         let (wc, rc, wm, rm) = match style {
-            1 => (park_wall, park_roof, arch_mat, arch_mat),       // Multi-story Parking P1-P4
-            2 => (office_wall, office_roof, glass_mat, arch_mat),  // Airline Offices / New KIX Bldg / Complex
-            3 => (skyview_wall, office_roof, glass_mat, roof_mat), // Sky View Observation Hall!
-            4 => (hangar_wall, cargo_roof, arch_mat, roof_mat),    // Coast Guard Hangar
-            _ => (cargo_wall, cargo_roof, arch_mat, roof_mat),     // International Cargo Warehouses A-G
+            1 => (park_wall, park_roof, glass_mat, arch_mat),       // Multi-story Parking P1-P4 (architectural floor-deck glazing/mullions!)
+            2 => (office_wall, office_roof, glass_mat, arch_mat),   // Airline Offices / New KIX Bldg / Complex
+            3 => (skyview_wall, office_roof, glass_mat, roof_mat),  // Sky View Observation Hall!
+            4 => (hangar_wall, cargo_roof, arch_mat, roof_mat),     // Coast Guard Hangar
+            _ => (cargo_wall, cargo_roof, glass_mat, roof_mat),     // International Cargo Warehouses A-G (detailed glazed mullions & roof ribs!)
         };
-        opaque.add_extruded_polygon_xz(slice, g_y, g_y + h, wc, rc, wm, rm, 0.12);
+        opaque.add_extruded_polygon_xz(slice, g_y, g_y + h, wc, rc, wm, rm, 0.14);
 
         let span = (max_x - min_x).min(max_z - min_z);
         if span > 18.0 {
             let u_ax = Vec3::new(AXIS_UX, 0.0, AXIS_UZ);
             let v_ax = Vec3::new(AXIS_VX, 0.0, AXIS_VZ);
             let up = Vec3::new(0.0, 1.0, 0.0);
-            // Rooftop HVAC mechanical penthouse
             let pw = (span * 0.16).clamp(3.0, 10.0);
             opaque.add_oriented_box(
                 Vec3::new(cx, g_y + h + 1.3, cz),
@@ -1027,7 +1230,18 @@ fn build_osm_buildings(
                 pw, pw * 0.7, 1.3,
                 hvac_col, arch_mat,
             );
-            // Sky View Observation Hall extra glass sky-deck & red roof beacon!
+            opaque.add_oriented_box(
+                Vec3::new(cx, g_y + h + 2.65, cz),
+                u_ax, v_ax, up,
+                pw + 0.3, pw * 0.7 + 0.3, 0.12,
+                coping_col, arch_mat,
+            );
+            opaque.add_oriented_box(
+                Vec3::new(cx, g_y + h + 1.3, cz),
+                u_ax, v_ax, up,
+                pw + 0.12, pw * 0.7 + 0.12, 0.36,
+                band_dark, arch_mat,
+            );
             if style == 3 {
                 glass.add_tube(
                     Vec3::new(cx, g_y + h, cz),
@@ -1037,7 +1251,7 @@ fn build_osm_buildings(
             }
             if h >= 20.0 {
                 emissive.add_ellipsoid(
-                    Vec3::new(cx, g_y + h + 3.2, cz),
+                    Vec3::new(cx, g_y + h + 3.4, cz),
                     0.35, 0.35, 0.35, 6, 4, 0.0, std::f64::consts::PI,
                     obs_red, light_mat,
                 );

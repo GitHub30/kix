@@ -4,6 +4,8 @@
 // GPU-Instanced Aircraft/Humans, Zero-Latency GTA6 Player Aircraft Injection, Dual-Kawase Bloom, ACES Tonemapping.
 
 import { createAircraftLiveryTextures } from './livery.js';
+import { createInteriorAtlasTexture } from './interior_atlas.js';
+import { MAX_PARTICLES, PARTICLE_FLOATS } from './particles.js';
 
 const VERTEX_STRIDE = 40; // pos(12) + norm(12) + uv(8) + color(4) + mat_data(4)
 const FRAME_UNIFORM_BYTES = 352;
@@ -257,21 +259,28 @@ export class WebGPURenderer {
     });
 
     // Load all WGSL shaders in parallel
-    const [commonSrc, shadowSrc, pbrSrc, oceanSrc, skySrc, postSrc] = await Promise.all([
+    const [commonSrc, shadowSrc, pbrSrc, oceanSrc, skySrc, postSrc, particleSrc] = await Promise.all([
       fetch('./shaders/common.wgsl').then((r) => r.text()),
       fetch('./shaders/shadow.wgsl').then((r) => r.text()),
       fetch('./shaders/pbr.wgsl').then((r) => r.text()),
       fetch('./shaders/ocean.wgsl').then((r) => r.text()),
       fetch('./shaders/sky.wgsl').then((r) => r.text()),
       fetch('./shaders/post.wgsl').then((r) => r.text()),
+      fetch('./shaders/particles.wgsl').then((r) => r.text()),
     ]);
 
-    const mkMod = (label, code) => this.device.createShaderModule({ label, code: commonSrc + '\n' + code });
-    const modShadow = mkMod('shadow', shadowSrc);
-    const modPbr = mkMod('pbr', pbrSrc);
-    const modOcean = mkMod('ocean', oceanSrc);
-    const modSky = mkMod('sky', skySrc);
-    const modPost = mkMod('post', postSrc);
+    const yieldTick = () => new Promise((r) => setTimeout(r, 0));
+    const mkMod = async (label, code) => {
+      const m = this.device.createShaderModule({ label, code: commonSrc + '\n' + code });
+      if (yieldMainThread) await yieldTick();
+      return m;
+    };
+    const modShadow = await mkMod('shadow', shadowSrc);
+    const modPbr = await mkMod('pbr', pbrSrc);
+    const modOcean = await mkMod('ocean', oceanSrc);
+    const modSky = await mkMod('sky', skySrc);
+    const modPost = await mkMod('post', postSrc);
+    const modParticles = await mkMod('particles', particleSrc);
 
     // Core GPU Buffers
     this.frameUniformBuf = this.device.createBuffer({
@@ -279,6 +288,13 @@ export class WebGPURenderer {
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
     this.frameUniformData = new Float32Array(FRAME_UNIFORM_BYTES / 4);
+
+    // Volumetric GPU Smoke/Fire/Explosion Particle Buffer (1024 particles x 48 bytes)
+    this.particleBuf = this.device.createBuffer({
+      size: MAX_PARTICLES * PARTICLE_FLOATS * 4,
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    });
+    this.particleCount = 0;
 
     // Shadow map 2048x2048 x 2 cascades
     this.shadowTex = this.device.createTexture({
@@ -328,8 +344,9 @@ export class WebGPURenderer {
       );
     }
 
-    // Ultra-HD 2048x1024x10 Aircraft PBR Livery Texture Array (10 Real KIX Airlines + Mipmaps + 16x Anisotropy!)
+    // Ultra-HD 2048x1024x10 Aircraft PBR Livery Atlas + 2048x1024 Terminal 1 Interior & Real Shop Signage Atlas!
     this.livery = await createAircraftLiveryTextures(this.device, yieldMainThread);
+    this.interiorAtlas = await createInteriorAtlasTexture(this.device, yieldMainThread);
     this.aiInstanceCount = 0;
     this.playerInstF32 = new Float32Array(20);
 
@@ -345,12 +362,18 @@ export class WebGPURenderer {
         { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
         { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
         { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+        { binding: 6, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d' } },
       ],
     });
     this.bglDraw = this.device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
         { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
+      ],
+    });
+    this.bglParticles = this.device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: 'read-only-storage' } },
       ],
     });
     this.bglShadowDraw = this.device.createBindGroupLayout({
@@ -381,7 +404,12 @@ export class WebGPURenderer {
         { binding: 3, resource: this.livery.colorView },
         { binding: 4, resource: this.livery.pbrView },
         { binding: 5, resource: this.livery.sampler },
+        { binding: 6, resource: this.interiorAtlas.view },
       ],
+    });
+    this.bgParticles = this.device.createBindGroup({
+      layout: this.bglParticles,
+      entries: [{ binding: 0, resource: { buffer: this.particleBuf } }],
     });
     this._rebuildInstanceBindGroups();
 
@@ -397,7 +425,7 @@ export class WebGPURenderer {
       ],
     };
 
-    // Compile all 8 WebGPU Render Pipelines asynchronously in parallel (0ms main-thread TBT on Mobile!)
+    // Compile all 9 WebGPU Render Pipelines asynchronously in parallel (0ms main-thread TBT on Mobile!)
     const pbrLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFramePbr, this.bglDraw] });
     const postLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.bglPost] });
     [
@@ -406,6 +434,7 @@ export class WebGPURenderer {
       this.pipePbrGlass,
       this.pipeOcean,
       this.pipeSky,
+      this.pipeParticles,
       this.pipeBloomExtract,
       this.pipeBloomBlur,
       this.pipeComposite,
@@ -458,7 +487,7 @@ export class WebGPURenderer {
         depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
         multisample: { count: this.msaaCount },
       }),
-      // 5. Fullscreen Atmospheric Sky Pipeline (Early-Z at z=0.0!)
+      // 5. Fullscreen Volumetric Atmospheric Sky Pipeline (Early-Z at z=0.0!)
       this.device.createRenderPipelineAsync({
         layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly] }),
         vertex: { module: modSky, entryPoint: 'vs_sky' },
@@ -467,7 +496,26 @@ export class WebGPURenderer {
         depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'equal' },
         multisample: { count: this.msaaCount },
       }),
-      // 6. Post-Processing Pipelines (Bloom Extract, Kawase Blur, ACES Filmic Composite)
+      // 6. Volumetric HDR Smoke / Fire / Sparks / Explosion Soft-Particle Pipeline!
+      this.device.createRenderPipelineAsync({
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly, this.bglParticles] }),
+        vertex: { module: modParticles, entryPoint: 'vs_particle' },
+        fragment: {
+          module: modParticles,
+          entryPoint: 'fs_particle',
+          targets: [{
+            format: 'rgba16float',
+            blend: {
+              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            },
+          }],
+        },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'greater' },
+        multisample: { count: this.msaaCount },
+      }),
+      // 7. Post-Processing Pipelines (Bloom Extract, Kawase Blur, ACES Filmic Composite)
       this.device.createRenderPipelineAsync({
         layout: postLayout,
         vertex: { module: modPost, entryPoint: 'vs_post' },
@@ -554,23 +602,46 @@ export class WebGPURenderer {
     const u8 = typedOrArrayBuf instanceof ArrayBuffer ? new Uint8Array(typedOrArrayBuf) : new Uint8Array(typedOrArrayBuf.buffer, typedOrArrayBuf.byteOffset, typedOrArrayBuf.byteLength);
     const padded = Math.max(4, (u8.byteLength + 3) & ~3);
     const buf = this.device.createBuffer({ size: padded, usage: usage | GPUBufferUsage.COPY_DST });
+    if (u8.byteLength > 0) this.device.queue.writeBuffer(buf, 0, u8);
+    return buf;
+  }
+
+  async _createBufferAsync(typedOrArrayBuf, usage, yieldMainThread = false) {
+    const u8 = typedOrArrayBuf instanceof ArrayBuffer ? new Uint8Array(typedOrArrayBuf) : new Uint8Array(typedOrArrayBuf.buffer, typedOrArrayBuf.byteOffset, typedOrArrayBuf.byteLength);
+    const padded = Math.max(4, (u8.byteLength + 3) & ~3);
+    const buf = this.device.createBuffer({ size: padded, usage: usage | GPUBufferUsage.COPY_DST });
     if (u8.byteLength > 0) {
-      this.device.queue.writeBuffer(buf, 0, u8);
+      const CHUNK = 512 * 1024; // 512KB chunks keep every writeBuffer slice < 4ms even under Mobile 4x CPU throttle!
+      if (yieldMainThread && u8.byteLength > CHUNK) {
+        for (let off = 0; off < u8.byteLength; off += CHUNK) {
+          const end = Math.min(off + CHUNK, u8.byteLength);
+          this.device.queue.writeBuffer(buf, off, u8.subarray(off, end));
+          await new Promise((r) => setTimeout(r, 0));
+        }
+      } else {
+        this.device.queue.writeBuffer(buf, 0, u8);
+      }
     }
     return buf;
   }
 
-  uploadWorldMeshes(staticLayers, dynModels) {
-    this.staticLayers = staticLayers.map((l) => ({
-      vb: this._createBuffer(l.vb, GPUBufferUsage.VERTEX),
-      ib: this._createBuffer(l.ib, GPUBufferUsage.INDEX),
-      indexCount: l.indexCount,
-    }));
-    this.dynModels = dynModels.map((m) => ({
-      vb: this._createBuffer(m.vb, GPUBufferUsage.VERTEX),
-      ib: this._createBuffer(m.ib, GPUBufferUsage.INDEX),
-      indexCount: m.indexCount,
-    }));
+  async uploadWorldMeshes(staticLayers, dynModels, yieldMainThread = false) {
+    const yieldTick = () => new Promise((r) => setTimeout(r, 0));
+    this.staticLayers = [];
+    for (const l of staticLayers) {
+      const vb = await this._createBufferAsync(l.vb, GPUBufferUsage.VERTEX, yieldMainThread);
+      const ib = await this._createBufferAsync(l.ib, GPUBufferUsage.INDEX, yieldMainThread);
+      this.staticLayers.push({ vb, ib, indexCount: l.indexCount });
+      if (yieldMainThread) await yieldTick();
+    }
+    this.dynModels = [];
+    for (let i = 0; i < dynModels.length; i++) {
+      const m = dynModels[i];
+      const vb = await this._createBufferAsync(m.vb, GPUBufferUsage.VERTEX, yieldMainThread);
+      const ib = await this._createBufferAsync(m.ib, GPUBufferUsage.INDEX, yieldMainThread);
+      this.dynModels.push({ vb, ib, indexCount: m.indexCount });
+      if (yieldMainThread && (i & 1) === 1) await yieldTick();
+    }
   }
 
   uploadInstances(instBuf, drawInfosBuf) {
@@ -593,6 +664,13 @@ export class WebGPURenderer {
     this.drawInfos = [];
     for (let i = 0; i < u32.length; i += 2) {
       this.drawInfos.push({ offset: u32[i], count: u32[i + 1] });
+    }
+  }
+
+  uploadParticles(f32Data, count) {
+    this.particleCount = Math.min(count, MAX_PARTICLES);
+    if (this.particleCount > 0 && this.particleBuf) {
+      this.device.queue.writeBuffer(this.particleBuf, 0, f32Data, 0, this.particleCount * PARTICLE_FLOATS);
     }
   }
 
@@ -853,6 +931,15 @@ export class WebGPURenderer {
       mainPass.setVertexBuffer(0, stGlass.vb);
       mainPass.setIndexBuffer(stGlass.ib, 'uint32');
       mainPass.drawIndexed(stGlass.indexCount);
+      calls++;
+    }
+
+    // 3G. Volumetric HDR Soft Particles (Damage Smoke, Engine Flames, Crash Sparks, Fireball Explosions!)
+    if (this.particleCount > 0) {
+      mainPass.setPipeline(this.pipeParticles);
+      mainPass.setBindGroup(0, this.bgFrameOnly);
+      mainPass.setBindGroup(1, this.bgParticles);
+      mainPass.draw(6, this.particleCount);
       calls++;
     }
 

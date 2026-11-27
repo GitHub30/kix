@@ -429,4 +429,87 @@ export class KixAudioEngine {
       o.stop(now + 0.36);
     }
   }
+
+  /// Procedural metallic crash crunch & chassis impact thud!
+  playCrashImpact(intensity = 0.6) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const str = Math.max(0.15, Math.min(1.0, intensity));
+
+    // Metallic crunch burst
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.whiteBuf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(680 + str * 520, now);
+    f.frequency.exponentialRampToValueAtTime(140, now + 0.28);
+    f.Q.value = 1.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.32 * str, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(now);
+    src.stop(now + 0.34);
+
+    // Heavy low-frequency structural impact thump
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(115, now);
+    o.frequency.exponentialRampToValueAtTime(26, now + 0.24);
+    og.gain.setValueAtTime(0.42 * str, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    o.connect(og).connect(this.master);
+    o.start(now);
+    o.stop(now + 0.28);
+  }
+
+  /// Cinematic AAA vehicle/aircraft fuel explosion (sub-bass shockwave boom + fireball roar + crackling fire tail)!
+  playExplosion(scale = 1.0) {
+    if (!this.initialized || this.muted || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const dur = Math.min(3.2, 1.85 + scale * 0.45);
+
+    // 1. Chest-thumping sub-bass detonation shockwave
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(92, now);
+    sub.frequency.exponentialRampToValueAtTime(18, now + 0.85);
+    subG.gain.setValueAtTime(0.82, now);
+    subG.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+    sub.connect(subG).connect(this.master);
+    sub.start(now);
+    sub.stop(now + 1.2);
+
+    // 2. Deep roaring fireball blast wave (low-passed brown noise)
+    const roar = this.ctx.createBufferSource();
+    roar.buffer = this.brownBuf;
+    const rf = this.ctx.createBiquadFilter();
+    rf.type = 'lowpass';
+    rf.frequency.setValueAtTime(620, now);
+    rf.frequency.exponentialRampToValueAtTime(95, now + dur);
+    const rg = this.ctx.createGain();
+    rg.gain.setValueAtTime(0.01, now);
+    rg.gain.linearRampToValueAtTime(0.76, now + 0.03);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    roar.connect(rf).connect(rg).connect(this.master);
+    roar.start(now);
+    roar.stop(now + dur + 0.05);
+
+    // 3. High-energy explosive crack & burning debris sizzle
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.whiteBuf;
+    const cf = this.ctx.createBiquadFilter();
+    cf.type = 'bandpass';
+    cf.frequency.setValueAtTime(1850, now);
+    cf.frequency.exponentialRampToValueAtTime(340, now + 0.72);
+    cf.Q.value = 0.85;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.45, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+    crack.connect(cf).connect(cg).connect(this.master);
+    crack.start(now);
+    crack.stop(now + 0.9);
+  }
 }

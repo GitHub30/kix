@@ -16,21 +16,62 @@ struct FrameUniforms {
 
 const PI: f32 = 3.14159265359;
 
-fn hash21(p_in: vec2<f32>) -> f32 {
-    var p = fract(p_in * vec2<f32>(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return fract(p.x * p.y);
+// 100% GPU-vendor-invariant PCG integer hash (immune to Adreno/Mali negative fract() driver bugs!)
+fn pcg_u32(v_in: u32) -> u32 {
+    let state = v_in * 747796405u + 2891336453u;
+    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
 }
 
+fn hash21_i(p: vec2<i32>) -> f32 {
+    let ux = bitcast<u32>(p.x);
+    let uy = bitcast<u32>(p.y);
+    return f32(pcg_u32(ux ^ pcg_u32(uy + 0x9e3779b9u))) * (1.0 / 4294967295.0);
+}
+
+fn hash31_i(p: vec3<i32>) -> f32 {
+    let ux = bitcast<u32>(p.x);
+    let uy = bitcast<u32>(p.y);
+    let uz = bitcast<u32>(p.z);
+    return f32(pcg_u32(ux ^ pcg_u32(uy ^ pcg_u32(uz + 0x85ebca6bu)))) * (1.0 / 4294967295.0);
+}
+
+fn hash21(p_in: vec2<f32>) -> f32 {
+    return hash21_i(vec2<i32>(floor(p_in)));
+}
+
+// C2-continuous Quintic Hermite 2D noise using explicit (p - floor(p)) clamped to [0,1] -> ZERO grid seams on ALL GPUs!
 fn value_noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = hash21(i);
-    let b = hash21(i + vec2<f32>(1.0, 0.0));
-    let c = hash21(i + vec2<f32>(0.0, 1.0));
-    let d = hash21(i + vec2<f32>(1.0, 1.0));
+    let fi = floor(p);
+    let i = vec2<i32>(fi);
+    let f = clamp(p - fi, vec2<f32>(0.0), vec2<f32>(1.0));
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let a = hash21_i(i);
+    let b = hash21_i(i + vec2<i32>(1, 0));
+    let c = hash21_i(i + vec2<i32>(0, 1));
+    let d = hash21_i(i + vec2<i32>(1, 1));
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+// C2-continuous Quintic Hermite 3D noise for true volumetric raymarched clouds & billowing smoke!
+fn value_noise3(p: vec3<f32>) -> f32 {
+    let fi = floor(p);
+    let i = vec3<i32>(fi);
+    let f = clamp(p - fi, vec3<f32>(0.0), vec3<f32>(1.0));
+    let u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    let n000 = hash31_i(i + vec3<i32>(0, 0, 0));
+    let n100 = hash31_i(i + vec3<i32>(1, 0, 0));
+    let n010 = hash31_i(i + vec3<i32>(0, 1, 0));
+    let n110 = hash31_i(i + vec3<i32>(1, 1, 0));
+    let n001 = hash31_i(i + vec3<i32>(0, 0, 1));
+    let n101 = hash31_i(i + vec3<i32>(1, 0, 1));
+    let n011 = hash31_i(i + vec3<i32>(0, 1, 1));
+    let n111 = hash31_i(i + vec3<i32>(1, 1, 1));
+    let nx00 = mix(n000, n100, u.x);
+    let nx10 = mix(n010, n110, u.x);
+    let nx01 = mix(n001, n101, u.x);
+    let nx11 = mix(n011, n111, u.x);
+    return mix(mix(nx00, nx10, u.y), mix(nx01, nx11, u.y), u.z);
 }
 
 fn fbm2(p_in: vec2<f32>) -> f32 {
@@ -42,6 +83,22 @@ fn fbm2(p_in: vec2<f32>) -> f32 {
         s += a * value_noise(p);
         p = rot * p * 2.03 + vec2<f32>(17.3, 31.7);
         a *= 0.5;
+    }
+    return s;
+}
+
+fn fbm3_cloud(p_in: vec3<f32>) -> f32 {
+    var p = p_in;
+    var s = 0.0;
+    var a = 0.52;
+    for (var i = 0; i < 4; i = i + 1) {
+        s += a * value_noise3(p);
+        p = vec3<f32>(
+            p.x * 1.62 - p.z * 1.22 + 11.7,
+            p.y * 2.02 + 5.3,
+            p.x * 1.22 + p.z * 1.62 + 23.1
+        );
+        a *= 0.48;
     }
     return s;
 }
@@ -139,9 +196,9 @@ fn animate_human_local(pos_in: vec3<f32>, norm_in: vec3<f32>, mat_data: u32, ext
     var p = pos_in;
     var n = norm_in;
 
-    // Retractable aircraft landing gear (part == 20u): tucks smoothly up inside fuselage/wing wheel wells when extra.w -> 1.0!
+    // Retractable aircraft landing gear (part == 20u): tucks smoothly up inside fuselage/wing wheel wells when extra.w -> 1.0 or collapses on crash (extra.w < -0.75)!
     if (mat_id != 11u && part == 20u) {
-        let retract = clamp(extra.w, 0.0, 1.0);
+        let retract = select(clamp(extra.w, 0.0, 1.0), 1.0, extra.w < -0.75);
         if (retract > 0.001) {
             let belly_center = vec3<f32>(0.0, 4.4, p.z);
             let s = max(1.0 - retract * 0.96, 0.02);

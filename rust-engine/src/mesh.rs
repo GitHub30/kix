@@ -23,6 +23,8 @@ pub const MAT_MAINLAND: u8 = 14;
 pub const MAT_GLASS_TRANS: u8 = 15;
 pub const MAT_AIRCRAFT_LIVERY: u8 = 16;
 pub const MAT_MARKING: u8 = 17;
+pub const MAT_SIGN_ATLAS: u8 = 18;
+pub const MAT_INTERIOR_FLOOR: u8 = 19;
 
 /// Packed 40-byte GPU vertex.
 #[repr(C)]
@@ -321,14 +323,26 @@ impl MeshBuilder {
         }
     }
 
-    /// Smooth lofted surface from a sequence of rings.
-    /// Automatically detects & ensures outward-facing normals and CCW front-face winding!
+    /// Smooth lofted surface from a sequence of rings (outward-facing).
     pub fn add_loft_rings(
         &mut self,
         rings: &[Vec<Vec3>],
         closed_ring: bool,
         colors: &[u32],
         mat_data: u32,
+    ) {
+        self.add_loft_rings_oriented(rings, closed_ring, colors, mat_data, false);
+    }
+
+    /// Smooth lofted surface from a sequence of rings with explicit outward (`inward=false`) or inward (`inward=true`) winding & normals.
+    /// Guarantees inward-facing turbofan intake barrels & exhaust liners are NEVER backface-culled!
+    pub fn add_loft_rings_oriented(
+        &mut self,
+        rings: &[Vec<Vec3>],
+        closed_ring: bool,
+        colors: &[u32],
+        mat_data: u32,
+        inward: bool,
     ) {
         let n_rings = rings.len();
         if n_rings < 2 {
@@ -339,7 +353,7 @@ impl MeshBuilder {
             return;
         }
 
-        // Compute average outward radial dot with (t_circ x t_long) across middle ring to guarantee outward orientation!
+        // Compute average outward radial dot with (t_circ x t_long) across middle ring!
         let mid_r = n_rings / 2;
         let mut center = Vec3::new(0.0, 0.0, 0.0);
         for p in &rings[mid_r] {
@@ -359,7 +373,11 @@ impl MeshBuilder {
             let n = t_circ.cross(t_long);
             outward_score += n.dot(p.sub(center));
         }
-        let flip = outward_score < 0.0;
+        let flip = if inward {
+            outward_score > 0.0
+        } else {
+            outward_score < 0.0
+        };
 
         let cols = if closed_ring { ring_len + 1 } else { ring_len };
         let base = self.vertices.len() as u32;
@@ -404,7 +422,6 @@ impl MeshBuilder {
                 let b = a + 1;
                 let c0 = a + stride;
                 let d = c0 + 1;
-                // (b-a) = +t_circ, (c0-a) = +t_long => (b-a) x (c0-a) = +t_circ x t_long!
                 if !flip {
                     self.push_tri(a, b, c0);
                     self.push_tri(b, d, c0);
@@ -414,6 +431,37 @@ impl MeshBuilder {
                 }
             }
         }
+    }
+
+    /// Add an axis-oriented UV-mapped signage / storefront fascia panel facing `right x up`.
+    /// `uv_rect` = `[u0, v0, u1, v1]` where `v0` is top of canvas texture and `v1` is bottom.
+    pub fn add_sign_panel(
+        &mut self,
+        center: Vec3,
+        right: Vec3,
+        up: Vec3,
+        half_w: f64,
+        half_h: f64,
+        uv_rect: [f32; 4],
+        color: u32,
+        mat_data: u32,
+    ) {
+        let r = right.scale(half_w);
+        let u = up.scale(half_h);
+        // Bottom-left, bottom-right, top-right, top-left (CCW facing right x up)
+        let a = center.sub(r).sub(u);
+        let b = center.add(r).sub(u);
+        let c = center.add(r).add(u);
+        let d = center.sub(r).add(u);
+        self.add_quad(
+            a, b, c, d,
+            [uv_rect[0], uv_rect[3]],
+            [uv_rect[2], uv_rect[3]],
+            [uv_rect[2], uv_rect[1]],
+            [uv_rect[0], uv_rect[1]],
+            color,
+            mat_data,
+        );
     }
 
     /// Smooth lofted grid with explicit per-vertex UVs and analytical outward normals.

@@ -8,6 +8,7 @@ mod landmarks;
 mod map_data;
 mod math;
 mod mesh;
+mod shops;
 mod terminal1;
 mod terrain;
 mod vehicles;

@@ -23,6 +23,7 @@ const PART_R_ARM: u8 = 4;
 const PART_LUGGAGE: u8 = 5;
 const PART_L_WAND: u8 = 13; // Articulated identically to left arm + emissive LED wand glow in pbr.wgsl!
 const PART_R_WAND: u8 = 14; // Articulated identically to right arm + emissive LED wand glow in pbr.wgsl!
+const PART_SHADOW_DISC: u8 = 15; // Grounded radial elliptical contact shadow disc beneath feet & suitcase!
 
 #[inline]
 fn human_mat(roughness: f32, metallic: f32, part_byte: u8) -> u32 {
@@ -50,7 +51,7 @@ pub struct HumanSpec {
 
 /// Build an ultra-detailed smooth non-voxel human figure standing at origin (feet on Y = 0.000m, facing +Z).
 pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
-    let mut m = MeshBuilder::with_capacity(2200, 6800);
+    let mut m = MeshBuilder::with_capacity(2400, 7400);
     let s = spec.height / 1.75; // Scale relative to 1.75m adult baseline
 
     let mat_torso = human_mat(0.74, 0.02, PART_TORSO);
@@ -65,10 +66,10 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
     let mat_r_wand = human_mat(0.18, 0.0, PART_R_WAND);
     let mat_lug = human_mat(0.30, 0.28, PART_LUGGAGE);
 
-    // --- 0. Subtle Grounded Contact AO Shadow Disc directly beneath boots (prevents floating appearance!) ---
-    let ao_disc_col = pack_rgba8(32, 36, 42, 90);
-    let ao_mat = human_mat(0.95, 0.0, PART_TORSO);
-    let segs_ao = 16usize;
+    // --- 0. Grounded Radial Elliptical Contact AO Shadow Disc directly beneath boots (with radial UV for smooth shader fade!) ---
+    let ao_disc_col = pack_rgba8(68, 72, 78, 75);
+    let ao_mat = human_mat(0.98, 0.0, PART_SHADOW_DISC);
+    let segs_ao = 18usize;
     let c_idx = m.push_v(Vec3::new(0.0, 0.006 * s, 0.02 * s), Vec3::new(0.0, 1.0, 0.0), [0.5, 0.5], ao_disc_col, ao_mat);
     let r_base = m.vertices.len() as u32;
     for k in 0..=segs_ao {
@@ -77,8 +78,8 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
         m.push_v(
             Vec3::new(ca * 0.28 * s, 0.006 * s, 0.02 * s + sa * 0.24 * s),
             Vec3::new(0.0, 1.0, 0.0),
-            [0.5, 0.5],
-            pack_rgba8(95, 100, 108, 175),
+            [0.5 + (ca * 0.5) as f32, 0.5 + (sa * 0.5) as f32],
+            pack_rgba8(122, 126, 132, 95),
             ao_mat,
         );
     }
@@ -113,10 +114,10 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
             (0.944, 0.172, 0.111, belt_col),
             (0.950, 0.162, 0.104, spec.coat),
             (1.06, 0.156, 0.100, spec.coat),
-            (1.19, 0.180, 0.116, spec.coat),
-            (1.32, 0.210, 0.122, spec.coat),
-            (1.42, 0.226, 0.112, spec.coat),
-            (1.47, 0.134, 0.086, if spec.has_cap { spec.coat } else { spec.shirt }),
+            (1.19, 0.178, 0.114, spec.coat),
+            (1.32, 0.204, 0.118, spec.coat),
+            (1.42, 0.214, 0.108, spec.coat),
+            (1.47, 0.130, 0.086, if spec.has_cap { spec.coat } else { spec.shirt }),
             (1.50, 0.060, 0.060, spec.skin),
             (1.57, 0.055, 0.057, spec.skin),
         ]
@@ -159,8 +160,8 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
             m.add_oriented_box(Vec3::new(0.0, 1.24 * s, 0.126 * s), ux, uz, uy, 0.020 * s, 0.008 * s, 0.006 * s, gold, gold_mat);
             m.add_oriented_box(Vec3::new(0.085 * s, 1.32 * s, 0.118 * s), ux, uz, uy, 0.034 * s, 0.008 * s, 0.010 * s, gold, gold_mat);
             for &sx in &[-1.0, 1.0] {
-                m.add_tube(Vec3::new(sx * 0.122 * s, 1.448 * s, 0.0), Vec3::new(sx * 0.218 * s, 1.424 * s, 0.0), 0.020 * s, 0.018 * s, 8, true, pack_rgba8(20, 28, 48, 255), mat_torso);
-                m.add_tube(Vec3::new(sx * 0.130 * s, 1.454 * s, 0.0), Vec3::new(sx * 0.212 * s, 1.430 * s, 0.0), 0.014 * s, 0.012 * s, 8, true, gold, gold_mat);
+                m.add_tube(Vec3::new(sx * 0.120 * s, 1.448 * s, 0.0), Vec3::new(sx * 0.208 * s, 1.424 * s, 0.0), 0.019 * s, 0.017 * s, 8, true, pack_rgba8(20, 28, 48, 255), mat_torso);
+                m.add_tube(Vec3::new(sx * 0.128 * s, 1.454 * s, 0.0), Vec3::new(sx * 0.202 * s, 1.430 * s, 0.0), 0.013 * s, 0.011 * s, 8, true, gold, gold_mat);
             }
         }
     }
@@ -254,8 +255,8 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
     let handle_col = pack_rgba8(24, 26, 30, 255);
     let wand_glow_col = pack_rgba8(255, 76, 18, 255);
     for &(sx, arm_mat, wand_mat) in &[(-1.0f64, mat_l_arm, mat_l_wand), (1.0f64, mat_r_arm, mat_r_wand)] {
-        let sh = Vec3::new(sx * 0.224 * s, 1.39 * s, 0.0);
-        m.add_ellipsoid(sh, 0.062 * s, 0.062 * s, 0.062 * s, 10, 8, 0.0, std::f64::consts::PI, spec.coat, arm_mat);
+        let sh = Vec3::new(sx * (if spec.is_marshaller { 0.224 } else { 0.210 }) * s, 1.385 * s, 0.0);
+        m.add_ellipsoid(sh, 0.054 * s, 0.054 * s, 0.054 * s, 12, 8, 0.0, std::f64::consts::PI, spec.coat, arm_mat);
 
         if spec.is_marshaller {
             // Natural athletic ramp marshaller pose with Z-separated glowing wands (NEVER clip in an X!)
@@ -273,13 +274,13 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
             m.add_tube(handle_top, wand_tip, 0.023 * s, 0.019 * s, 10, true, wand_glow_col, wand_mat);
             m.add_ellipsoid(wand_tip, 0.019 * s, 0.019 * s, 0.019 * s, 8, 6, 0.0, std::f64::consts::PI, wand_glow_col, wand_mat);
         } else {
-            // Natural slightly bent athletic elbow & hand stance (not rigid vertical pipes!)
-            let elbow = Vec3::new(sx * 0.278 * s, 1.12 * s, -0.022 * s);
-            let wrist = Vec3::new(sx * 0.258 * s, 0.86 * s, 0.068 * s);
-            m.add_tube(sh, elbow, 0.055 * s, 0.044 * s, 12, true, spec.coat, arm_mat);
-            m.add_ellipsoid(elbow, 0.044 * s, 0.044 * s, 0.044 * s, 10, 8, 0.0, std::f64::consts::PI, spec.coat, arm_mat);
-            m.add_tube(elbow, wrist, 0.042 * s, 0.034 * s, 12, true, spec.coat, arm_mat);
-            m.add_ellipsoid(Vec3::new(sx * 0.254 * s, 0.81 * s, 0.080 * s), 0.030 * s, 0.052 * s, 0.036 * s, 10, 8, 0.0, std::f64::consts::PI, spec.skin, arm_mat);
+            // Sleek relaxed anatomical arms hanging naturally beside tailored jacket/shirt!
+            let elbow = Vec3::new(sx * 0.246 * s, 1.125 * s, -0.018 * s);
+            let wrist = Vec3::new(sx * 0.232 * s, 0.870 * s, 0.048 * s);
+            m.add_tube(sh, elbow, 0.048 * s, 0.040 * s, 12, true, spec.coat, arm_mat);
+            m.add_ellipsoid(elbow, 0.040 * s, 0.040 * s, 0.040 * s, 10, 8, 0.0, std::f64::consts::PI, spec.coat, arm_mat);
+            m.add_tube(elbow, wrist, 0.038 * s, 0.031 * s, 12, true, spec.coat, arm_mat);
+            m.add_ellipsoid(Vec3::new(sx * 0.228 * s, 0.822 * s, 0.058 * s), 0.027 * s, 0.048 * s, 0.033 * s, 10, 8, 0.0, std::f64::consts::PI, spec.skin, arm_mat);
         }
     }
 
@@ -296,9 +297,51 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
         for &wx in &[-0.08, 0.08] {
             m.add_ellipsoid(Vec3::new(lx + wx * s, 0.045 * s, lz - 0.12 * s), 0.025 * s, 0.045 * s, 0.045 * s, 8, 6, 0.0, std::f64::consts::PI, pack_rgba8(24, 26, 28, 255), mat_lug);
         }
+        // Grounded radial contact AO shadow disc directly beneath the rolling suitcase!
+        let lc_idx = m.push_v(Vec3::new(lx, 0.006 * s, lz), Vec3::new(0.0, 1.0, 0.0), [0.5, 0.5], ao_disc_col, ao_mat);
+        let lr_base = m.vertices.len() as u32;
+        for k in 0..=12usize {
+            let ang = (k as f64 / 12.0) * std::f64::consts::TAU;
+            let (sa, ca) = ang.sin_cos();
+            m.push_v(
+                Vec3::new(lx + ca * 0.18 * s, 0.006 * s, lz + sa * 0.22 * s),
+                Vec3::new(0.0, 1.0, 0.0),
+                [0.5 + (ca * 0.5) as f32, 0.5 + (sa * 0.5) as f32],
+                pack_rgba8(122, 126, 132, 95),
+                ao_mat,
+            );
+        }
+        for k in 0..12u32 {
+            m.push_tri(lc_idx, lr_base + k + 1, lr_base + k);
+        }
     }
     if spec.has_backpack {
-        m.add_ellipsoid(Vec3::new(0.0, 1.20 * s, -0.175 * s), 0.155 * s, 0.22 * s, 0.095 * s, 12, 8, 0.0, std::f64::consts::PI, pack_rgba8(44, 62, 84, 255), mat_torso);
+        // True 3D sculpted beveled commuter travel backpack + front zippered pocket + handle + contoured shoulder straps!
+        let ux = Vec3::new(1.0, 0.0, 0.0);
+        let uy = Vec3::new(0.0, 1.0, 0.0);
+        let uz = Vec3::new(0.0, 0.0, 1.0);
+        let pack_col = pack_rgba8(48, 64, 82, 255);
+        let pack_trim = pack_rgba8(78, 96, 114, 255);
+        let strap_col = pack_rgba8(32, 38, 46, 255);
+        let zip_col = pack_rgba8(196, 202, 210, 255);
+        // Structured main pack body protruding cleanly off the back
+        m.add_oriented_box(Vec3::new(0.0, 1.19 * s, -0.205 * s), ux, uz, uy, 0.145 * s, 0.088 * s, 0.215 * s, pack_col, mat_torso);
+        // Rounded top hood cap & top carry handle
+        m.add_ellipsoid(Vec3::new(0.0, 1.40 * s, -0.198 * s), 0.140 * s, 0.055 * s, 0.084 * s, 12, 6, 0.0, std::f64::consts::FRAC_PI_2, pack_trim, mat_torso);
+        m.add_tube(Vec3::new(-0.045 * s, 1.445 * s, -0.185 * s), Vec3::new(0.045 * s, 1.445 * s, -0.185 * s), 0.011 * s, 0.011 * s, 6, true, strap_col, mat_torso);
+        // Protruding lower front zippered organizer pocket + silver zipper seam
+        m.add_oriented_box(Vec3::new(0.0, 1.09 * s, -0.295 * s), ux, uz, uy, 0.125 * s, 0.032 * s, 0.105 * s, pack_trim, mat_torso);
+        m.add_oriented_box(Vec3::new(0.0, 1.17 * s, -0.328 * s), ux, uz, uy, 0.110 * s, 0.006 * s, 0.008 * s, zip_col, human_mat(0.24, 0.80, PART_TORSO));
+        // Twin contoured padded shoulder straps curving over shoulders & wrapping cleanly to lower pack sides!
+        for &sx in &[-1.0f64, 1.0f64] {
+            let p_top = Vec3::new(sx * 0.125 * s, 1.42 * s, -0.095 * s);
+            let p_sh  = Vec3::new(sx * 0.148 * s, 1.43 * s,  0.035 * s);
+            let p_ch  = Vec3::new(sx * 0.142 * s, 1.24 * s,  0.118 * s);
+            let p_low = Vec3::new(sx * 0.155 * s, 1.02 * s, -0.135 * s);
+            m.add_tube(p_top, p_sh, 0.022 * s, 0.024 * s, 6, true, strap_col, mat_torso);
+            m.add_tube(p_sh, p_ch, 0.024 * s, 0.020 * s, 6, true, strap_col, mat_torso);
+            m.add_tube(p_ch, p_low, 0.018 * s, 0.018 * s, 6, true, strap_col, mat_torso);
+        }
     }
 
     let _ = pack_mat;
@@ -410,7 +453,7 @@ impl HumanSim {
             } else {
                 (v0 + dv).clamp(-40.0, -20.0)
             };
-            let floor_y = g_y + 14.22; // Exact 4F terrazzo deck surface (14.20m + 2cm)!
+            let floor_y = g_y + 14.202; // Flush on 4F granite deck surface (zero floating gap!)
             let model_idx = match i % 10 {
                 0 | 1 | 2 | 3 => 10,
                 4 | 5 | 6 | 7 => 11,
@@ -427,7 +470,7 @@ impl HumanSim {
             });
         }
 
-        // 1B. Terminal 1 — 1F Canyon Atrium Promenade (strictly at y = g_y + 0.14m along v = +70..+82m!)
+        // 1B. Terminal 1 — 1F Canyon Atrium Promenade (strictly at y = g_y + 0.122m along v = +70..+82m!)
         for i in 0..20 {
             let h1 = hash2d(i * 11 + 7, 149);
             let h2 = hash2d(i * 29 + 3, 251);
@@ -435,8 +478,8 @@ impl HumanSim {
             let v0 = 70.0 + h2 * 10.0;
             agents.push(CrowdAgent {
                 model_idx: if i % 2 == 0 { 10 } else { 11 },
-                p0: Vec3::from_uvy(u0, v0, g_y + 0.14),
-                p1: Vec3::from_uvy((u0 + (h2 - 0.5) * 48.0).clamp(-55.0, 210.0), v0, g_y + 0.14),
+                p0: Vec3::from_uvy(u0, v0, g_y + 0.122),
+                p1: Vec3::from_uvy((u0 + (h2 - 0.5) * 48.0).clamp(-55.0, 210.0), v0, g_y + 0.122),
                 speed: 1.10 + h1 * 0.45,
                 phase_offset: h2 * 16.0,
                 stationary_yaw: 0.0,
@@ -444,18 +487,71 @@ impl HumanSim {
             });
         }
 
-        // 2. Terminal 1 — 4F Landside Curbside Sidewalk & 1F Arrivals Bus Promenade (40 people!)
+        // 1C. Terminal 1 — 2F Commercial Shopping Concourse (24 bustling shoppers along Starbucks, Uniqlo, Tabinikki, 551 Horai & Ramen Kamukura!)
+        let y_2f = g_y + 5.202;
+        for i in 0..24 {
+            let h1 = hash2d(i * 13 + 11, 317);
+            let h2 = hash2d(i * 17 + 5, 421);
+            let mut u0 = 20.0 + h1 * 158.0;
+            let v0 = 40.5 + h2 * 9.5; // Wide gleaming 2F mall walkway v = 40.5..50.0 (clear of benches at v=52.8 & storefronts at v=36.4!)
+            // Keep foreground camera 08 lens zone (u ~ 108..119) clear so no close-up shoulder clips the corner!
+            if u0 > 106.0 && u0 < 120.0 {
+                u0 += 18.0;
+            }
+            let du = if i % 2 == 0 { 18.0 + h2 * 18.0 } else { -(18.0 + h2 * 18.0) };
+            agents.push(CrowdAgent {
+                model_idx: match i % 5 {
+                    0 | 1 => 10,
+                    2 | 3 => 11,
+                    _ => 12,
+                },
+                p0: Vec3::from_uvy(u0, v0, y_2f),
+                p1: Vec3::from_uvy((u0 + du).clamp(18.0, 180.0), v0, y_2f),
+                speed: 0.95 + h1 * 0.42,
+                phase_offset: h2 * 18.0,
+                stationary_yaw: 0.0,
+                is_stationary: false,
+            });
+        }
+        // Stationary Shop Staff & 4F JAL Check-In Agents standing cleanly behind counters!
+        let yaw_face_corridor = AXIS_VX.atan2(AXIS_VZ);
+        let yaw_face_u_neg = (-AXIS_UX).atan2(-AXIS_UZ);
+        let staff_spots: &[(f64, f64, f64, usize, f64)] = &[
+            ( 32.0, 28.6, y_2f, 10, yaw_face_corridor),         // Starbucks barista behind espresso bar
+            ( 68.0, 29.8, y_2f, 11, yaw_face_corridor),         // Uniqlo store associate
+            (102.0, 29.6, y_2f, 10, yaw_face_corridor),         // Kansai Tabinikki host
+            (127.8, 32.8, y_2f, 12, yaw_face_corridor),         // 551 Horai kitchen chef #1 clearly visible between steamers & side window!
+            (140.2, 32.8, y_2f, 12, yaw_face_corridor),         // 551 Horai kitchen chef #2 at red/white takeout box & POS counter!
+            (166.0, 30.0, y_2f, 10, yaw_face_corridor),         // Ramen Kamukura chef behind hinoki bar
+            (168.4, -33.2, g_y + 14.202, 10, yaw_face_corridor),// 4F KIX Duty Free luxury concierge at checkout desk
+            (-32.2,  11.5, g_y + 14.202, 10, yaw_face_u_neg),   // 4F JAL Island A check-in agent #1
+            (-32.2,  16.5, g_y + 14.202, 10, yaw_face_u_neg),   // 4F JAL Island A check-in agent #2
+            (-32.2,  21.5, g_y + 14.202, 10, yaw_face_u_neg),   // 4F JAL Island A check-in agent #3
+        ];
+        for (si, &(su, sv, sy, m_idx, syaw)) in staff_spots.iter().enumerate() {
+            agents.push(CrowdAgent {
+                model_idx: m_idx,
+                p0: Vec3::from_uvy(su, sv, sy),
+                p1: Vec3::from_uvy(su, sv, sy),
+                speed: 0.0,
+                phase_offset: si as f64 * 1.1,
+                stationary_yaw: syaw,
+                is_stationary: true,
+            });
+        }
+
+        // 2. Terminal 1 — 4F Landside Curbside Granite Sidewalk (v=89.0..94.2) & 1F Arrivals Bus Promenade (40 people!)
         for i in 0..40 {
             let h1 = hash2d(i * 19, 503);
             let h2 = hash2d(i * 29, 607);
             let u0 = -60.0 + h1 * 270.0;
             let is_4f = i % 2 == 0;
-            let y = if is_4f { g_y + 14.08 } else { apron_y };
-            let v = if is_4f { 92.5 + h2 * 3.0 } else { 93.0 + h2 * 5.0 };
+            let y = if is_4f { g_y + 14.04 } else { apron_y };
+            let v = if is_4f { 89.0 + h2 * 4.8 } else { 93.0 + h2 * 5.0 };
             agents.push(CrowdAgent {
                 model_idx: if i % 3 == 0 { 10 } else if i % 3 == 1 { 11 } else { 12 },
                 p0: Vec3::from_uvy(u0, v, y),
-                p1: Vec3::from_uvy((u0 + (h2 - 0.5) * 55.0).clamp(-70.0, 225.0), v, y),
+                p1: Vec3::from_uvy((u0 + (h2 - 0.5) * 55.0).clamp(-68.0, 222.0), v, y),
                 speed: 1.15 + h2 * 0.4,
                 phase_offset: h1 * 15.0,
                 stationary_yaw: 0.0,

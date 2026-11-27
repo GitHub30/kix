@@ -101,8 +101,9 @@ fn build_seawall_and_riprap(opaque: &mut MeshBuilder, elev: f64) {
         let (nx1, nz1) = vert_n[(i + 1) % n];
         let u_len = seg_len as f32;
 
-        let a_in = Vec3::new(p0[0], elev, p0[1]);
-        let b_in = Vec3::new(p1[0], elev, p1[1]);
+        // Extend inner seawall base 2.2m inward over island polygon so zero ocean slit can ever peek through!
+        let a_in = Vec3::new(p0[0] - nx0 * 2.2, elev + 0.04, p0[1] - nz0 * 2.2);
+        let b_in = Vec3::new(p1[0] - nx1 * 2.2, elev + 0.04, p1[1] - nz1 * 2.2);
 
         let y_crown = elev + 0.55;
         let y_parapet = elev + 1.45;
@@ -111,8 +112,8 @@ fn build_seawall_and_riprap(opaque: &mut MeshBuilder, elev: f64) {
         let a_c1 = Vec3::new(p0[0] + nx0 * 3.5, y_crown, p0[1] + nz0 * 3.5);
         let b_c1 = Vec3::new(p1[0] + nx1 * 3.5, y_crown, p1[1] + nz1 * 3.5);
 
-        opaque.add_quad(a_in, b_in, b_c0, a_c0, [0.0, 0.0], [u_len, 0.0], [u_len, 0.6], [0.0, 0.6], parapet_col, para_mat);
-        opaque.add_quad(a_c0, b_c0, b_c1, a_c1, [0.0, 0.0], [u_len, 0.0], [u_len, 3.5], [0.0, 3.5], caisson_top, wall_mat);
+        opaque.add_quad_up(a_in, b_in, b_c0, a_c0, [0.0, 0.0], [u_len, 0.0], [u_len, 2.2], [0.0, 2.2], parapet_col, para_mat);
+        opaque.add_quad_up(a_c0, b_c0, b_c1, a_c1, [0.0, 0.0], [u_len, 0.0], [u_len, 3.5], [0.0, 3.5], caisson_top, wall_mat);
 
         let a_p0 = Vec3::new(p0[0] + nx0 * 0.4, y_parapet, p0[1] + nz0 * 0.4);
         let b_p0 = Vec3::new(p1[0] + nx1 * 0.4, y_parapet, p1[1] + nz1 * 0.4);
@@ -123,7 +124,7 @@ fn build_seawall_and_riprap(opaque: &mut MeshBuilder, elev: f64) {
         let a_pb1 = Vec3::new(p0[0] + nx0 * 1.2, y_crown, p0[1] + nz0 * 1.2);
         let b_pb1 = Vec3::new(p1[0] + nx1 * 1.2, y_crown, p1[1] + nz1 * 1.2);
         opaque.add_quad(a_pb0, b_pb0, b_p0, a_p0, [0.0, 0.0], [u_len, 0.0], [u_len, 1.0], [0.0, 1.0], parapet_col, para_mat);
-        opaque.add_quad(a_p0, b_p0, b_p1, a_p1, [0.0, 0.0], [u_len, 0.0], [u_len, 0.8], [0.0, 0.8], parapet_col, para_mat);
+        opaque.add_quad_up(a_p0, b_p0, b_p1, a_p1, [0.0, 0.0], [u_len, 0.0], [u_len, 0.8], [0.0, 0.8], parapet_col, para_mat);
         opaque.add_quad(b_pb1, a_pb1, a_p1, b_p1, [0.0, 0.0], [u_len, 0.0], [u_len, 1.0], [0.0, 1.0], caisson_top, wall_mat);
 
         let a_mid = Vec3::new(p0[0] + nx0 * 4.2, 1.8, p0[1] + nz0 * 4.2);
@@ -144,11 +145,14 @@ fn build_seawall_and_riprap(opaque: &mut MeshBuilder, elev: f64) {
             wall_mat,
         );
 
-        let a_r0 = Vec3::new(p0[0] - nx0 * 1.5, elev + 0.02, p0[1] - nz0 * 1.5);
-        let b_r0 = Vec3::new(p1[0] - nx1 * 1.5, elev + 0.02, p1[1] - nz1 * 1.5);
-        let a_r1 = Vec3::new(p0[0] - nx0 * 7.0, elev + 0.02, p0[1] - nz0 * 7.0);
-        let b_r1 = Vec3::new(p1[0] - nx1 * 7.0, elev + 0.02, p1[1] - nz1 * 7.0);
-        opaque.add_quad(a_r1, b_r1, b_r0, a_r0, [-1.0, 0.0], [-1.0, u_len], [1.0, u_len], [1.0, 0.0], patrol_col, road_mat);
+        // Matte concrete perimeter patrol service road (NO highway white dashes or glossy sky glare inside seawall!)
+        let a_r0 = Vec3::new(p0[0] - nx0 * 2.1, elev + 0.07, p0[1] - nz0 * 2.1);
+        let b_r0 = Vec3::new(p1[0] - nx1 * 2.1, elev + 0.07, p1[1] - nz1 * 2.1);
+        let a_r1 = Vec3::new(p0[0] - nx0 * 7.2, elev + 0.07, p0[1] - nz0 * 7.2);
+        let b_r1 = Vec3::new(p1[0] - nx1 * 7.2, elev + 0.07, p1[1] - nz1 * 7.2);
+        let patrol_mat = pack_mat(MAT_ARCH, 0.90, 0.0, 0.0);
+        let _ = road_mat;
+        opaque.add_quad_up(a_r1, b_r1, b_r0, a_r0, [0.0, 0.0], [u_len * 0.1, 0.0], [u_len * 0.1, 1.0], [0.0, 1.0], patrol_col, patrol_mat);
     }
 }
 
@@ -157,54 +161,78 @@ fn build_breakwaters(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder, elev:
     let col = pack_rgba8(176, 174, 168, 255);
     let wet = pack_rgba8(78, 84, 82, 190);
     let light_mat = pack_mat(MAT_EMISSIVE, 0.2, 0.0, 1.0);
+    let hw_top = 4.0;
+    let hw_bot = 11.0;
+    let yt = elev * 0.85;
+    let yb = -2.5;
 
     for (bi, bw) in BREAKWATERS.iter().enumerate() {
-        for i in 0..bw.len().saturating_sub(1) {
-            let p0 = Vec3::new(bw[i][0] as f64 * 0.001, 0.0, bw[i][1] as f64 * 0.001);
-            let p1 = Vec3::new(bw[i + 1][0] as f64 * 0.001, 0.0, bw[i + 1][1] as f64 * 0.001);
-            let d = p1.sub(p0);
-            let len = d.len();
-            if len < 0.5 {
-                continue;
+        // Filter out micro/duplicate vertices (< 2.5m) that previously caused detached tip shards!
+        let mut pts: Vec<Vec3> = Vec::with_capacity(bw.len());
+        for p in *bw {
+            let v = Vec3::new(p[0] as f64 * 0.001, 0.0, p[1] as f64 * 0.001);
+            if pts.last().map_or(true, |prev| v.sub(*prev).len() >= 2.5) {
+                pts.push(v);
             }
-            let dir = d.scale(1.0 / len);
-            let side = Vec3::new(-dir.z, 0.0, dir.x);
-            let hw_top = 4.0;
-            let hw_bot = 11.0;
-            let yt = elev * 0.85;
-            let yb = -2.5;
+        }
+        if pts.len() < 2 {
+            continue;
+        }
+        // Compute welded mitered side normals at every vertex so adjacent breakwater segments close cleanly (ZERO shards or seams!)
+        let mut sides: Vec<Vec3> = Vec::with_capacity(pts.len());
+        for i in 0..pts.len() {
+            let d_prev = if i > 0 { pts[i].sub(pts[i - 1]).norm() } else { Vec3::default() };
+            let d_next = if i + 1 < pts.len() { pts[i + 1].sub(pts[i]).norm() } else { Vec3::default() };
+            let tang = if i == 0 { d_next } else if i + 1 == pts.len() { d_prev } else {
+                let s = d_prev.add(d_next);
+                if s.len() > 1e-4 { s.norm() } else { d_next }
+            };
+            sides.push(Vec3::new(-tang.z, 0.0, tang.x).norm());
+        }
+        for i in 0..(pts.len() - 1) {
+            let p0 = pts[i];
+            let p1 = pts[i + 1];
+            let len = p1.sub(p0).len();
+            let s0 = sides[i];
+            let s1 = sides[i + 1];
 
-            let tl0 = p0.add(side.scale(-hw_top)).add(Vec3::new(0.0, yt, 0.0));
-            let tr0 = p0.add(side.scale(hw_top)).add(Vec3::new(0.0, yt, 0.0));
-            let tl1 = p1.add(side.scale(-hw_top)).add(Vec3::new(0.0, yt, 0.0));
-            let tr1 = p1.add(side.scale(hw_top)).add(Vec3::new(0.0, yt, 0.0));
+            let tl0 = p0.add(s0.scale(-hw_top)).add(Vec3::new(0.0, yt, 0.0));
+            let tr0 = p0.add(s0.scale(hw_top)).add(Vec3::new(0.0, yt, 0.0));
+            let tl1 = p1.add(s1.scale(-hw_top)).add(Vec3::new(0.0, yt, 0.0));
+            let tr1 = p1.add(s1.scale(hw_top)).add(Vec3::new(0.0, yt, 0.0));
 
-            let bl0 = p0.add(side.scale(-hw_bot)).add(Vec3::new(0.0, yb, 0.0));
-            let br0 = p0.add(side.scale(hw_bot)).add(Vec3::new(0.0, yb, 0.0));
-            let bl1 = p1.add(side.scale(-hw_bot)).add(Vec3::new(0.0, yb, 0.0));
-            let br1 = p1.add(side.scale(hw_bot)).add(Vec3::new(0.0, yb, 0.0));
+            let bl0 = p0.add(s0.scale(-hw_bot)).add(Vec3::new(0.0, yb, 0.0));
+            let br0 = p0.add(s0.scale(hw_bot)).add(Vec3::new(0.0, yb, 0.0));
+            let bl1 = p1.add(s1.scale(-hw_bot)).add(Vec3::new(0.0, yb, 0.0));
+            let br1 = p1.add(s1.scale(hw_bot)).add(Vec3::new(0.0, yb, 0.0));
 
             let l32 = len as f32;
-            opaque.add_quad(tl0, tl1, tr1, tr0, [0.0, 0.0], [l32, 0.0], [l32, 8.0], [0.0, 8.0], col, wall_mat);
+            opaque.add_quad_up(tl0, tl1, tr1, tr0, [0.0, 0.0], [l32, 0.0], [l32, 8.0], [0.0, 8.0], col, wall_mat);
             opaque.add_quad_vcol(bl0, bl1, tl1, tl0, [0.0, 0.0], [l32, 0.0], [l32, 8.0], [0.0, 8.0], wet, wet, col, col, wall_mat);
             opaque.add_quad_vcol(tr0, tr1, br1, br0, [0.0, 0.0], [l32, 0.0], [l32, 8.0], [0.0, 8.0], col, col, wet, wet, wall_mat);
         }
-        // Marine lighthouse beacon at breakwater tip
-        if let Some(&tip) = bw.last() {
-            let tp = Vec3::new(tip[0] as f64 * 0.001, elev * 0.85, tip[1] as f64 * 0.001);
-            let tower_col = if bi % 2 == 0 {
-                pack_rgba8(225, 48, 42, 255)
-            } else {
-                pack_rgba8(235, 238, 240, 255)
-            };
-            opaque.add_tube(tp, tp.add(Vec3::new(0.0, 11.0, 0.0)), 1.6, 1.1, 12, true, tower_col, pack_mat(MAT_ARCH, 0.45, 0.1, 0.0));
-            let lamp_col = if bi % 2 == 0 {
-                pack_rgba8(255, 70, 50, 255)
-            } else {
-                pack_rgba8(60, 255, 130, 255)
-            };
-            emissive.add_ellipsoid(tp.add(Vec3::new(0.0, 11.8, 0.0)), 0.75, 0.75, 0.75, 10, 8, 0.0, std::f64::consts::PI, lamp_col, light_mat);
+        // Solid cylindrical armored caisson end-caps cleanly enveloping BOTH ends (zero protruding corner shards!)
+        for &end_p in &[pts[0], pts[pts.len() - 1]] {
+            opaque.add_tube(
+                Vec3::new(end_p.x, yb, end_p.z),
+                Vec3::new(end_p.x, yt + 0.06, end_p.z),
+                hw_bot * 1.08, hw_top * 1.15, 18, true, col, wall_mat,
+            );
         }
+        let tip = pts[pts.len() - 1];
+        let tp = Vec3::new(tip.x, yt, tip.z);
+        let tower_col = if bi % 2 == 0 {
+            pack_rgba8(225, 48, 42, 255)
+        } else {
+            pack_rgba8(235, 238, 240, 255)
+        };
+        opaque.add_tube(tp, tp.add(Vec3::new(0.0, 11.0, 0.0)), 1.6, 1.1, 14, true, tower_col, pack_mat(MAT_ARCH, 0.45, 0.1, 0.0));
+        let lamp_col = if bi % 2 == 0 {
+            pack_rgba8(255, 70, 50, 255)
+        } else {
+            pack_rgba8(60, 255, 130, 255)
+        };
+        emissive.add_ellipsoid(tp.add(Vec3::new(0.0, 11.8, 0.0)), 0.75, 0.75, 0.75, 10, 8, 0.0, std::f64::consts::PI, lamp_col, light_mat);
     }
 }
 
@@ -427,7 +455,41 @@ fn build_all_taxiways(opaque: &mut MeshBuilder, elev: f64) {
 
     for &(start, len) in TAXIWAY_RANGES {
         let slice = &TAXIWAY_PTS[start as usize..(start + len) as usize];
-        let smooth = smooth_taxiway_polyline(slice);
+        let mut smooth = smooth_taxiway_polyline(slice);
+        // Close the South Wing landside taxiway stub (u=-360.7, v=120.2 right in front of Control Tower!) into a smooth continuous curved apron loop!
+        if smooth.len() >= 2 {
+            let p0 = smooth[0];
+            let u0 = p0[0] * AXIS_UX + p0[1] * AXIS_UZ;
+            let v0 = p0[0] * AXIS_VX + p0[1] * AXIS_VZ;
+            let pn = smooth[smooth.len() - 1];
+            let un = pn[0] * AXIS_UX + pn[1] * AXIS_UZ;
+            let vn = pn[0] * AXIS_VX + pn[1] * AXIS_VZ;
+            let is_tower_stub_start = u0 > -385.0 && u0 < -340.0 && v0 > 108.0 && v0 < 132.0;
+            let is_tower_stub_end = un > -385.0 && un < -340.0 && vn > 108.0 && vn < 132.0;
+            if is_tower_stub_start || is_tower_stub_end {
+                let loop_uv: &[(f64, f64)] = &[
+                    (-342.0, 118.0),
+                    (-322.0, 108.0),
+                    (-312.0,  88.0),
+                    (-314.0,  64.0),
+                    (-332.0,  46.0),
+                    (-365.0,  40.0),
+                    (-455.0,  38.0),
+                    (-565.0,  38.0),
+                    (-612.0,  52.0),
+                    (-628.0,  82.0),
+                    (-632.9, 121.4),
+                ];
+                let loop_pts: Vec<[f64; 2]> = loop_uv
+                    .iter()
+                    .map(|&(u, v)| [u * AXIS_UX + v * AXIS_VX, u * AXIS_UZ + v * AXIS_VZ])
+                    .collect();
+                if is_tower_stub_start {
+                    smooth.reverse();
+                }
+                smooth.extend_from_slice(&loop_pts);
+            }
+        }
         let sub = subdivide_polyline(&smooth, 4.0);
         let mut min_x = f64::INFINITY;
         let mut max_x = f64::NEG_INFINITY;
@@ -1161,24 +1223,56 @@ fn build_mainland_and_mountains(opaque: &mut MeshBuilder, emissive: &mut MeshBui
         );
     }
 
-    // Distant Awaji Island ridge far across Osaka Bay to the west (~17km away)
-    let awaji_col = pack_rgba8(68, 86, 80, 255);
-    for i in 0..14 {
-        let f0 = i as f64 / 14.0;
-        let f1 = (i + 1) as f64 / 14.0;
-        let z0 = -12000.0 + f0 * 24000.0;
-        let z1 = -12000.0 + f1 * 24000.0;
-        let h0 = (f0 * std::f64::consts::PI).sin().powf(1.2) * (240.0 + (f0 * 11.0).sin() * 65.0);
-        let h1 = (f1 * std::f64::consts::PI).sin().powf(1.2) * (240.0 + (f1 * 11.0).sin() * 65.0);
-        let x_front = -16800.0;
-        let x_ridge = -18200.0;
-        opaque.add_quad(
-            Vec3::new(x_front, -5.0, z1),
-            Vec3::new(x_front, -5.0, z0),
-            Vec3::new(x_ridge, h0, z0),
-            Vec3::new(x_ridge, h1, z1),
-            [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0],
-            awaji_col, mat_land,
-        );
+    // Distant Awaji Island sculpted 3D multi-octave mountain range across Osaka Bay (~16.5km west, ZERO flat clay quads!)
+    let aw_nz = 42usize;
+    let aw_nx = 10usize;
+    let aw_base = opaque.vertices.len() as u32;
+    let mut aw_grid: Vec<Vec<Vec3>> = vec![vec![Vec3::default(); aw_nz + 1]; aw_nx + 1];
+    for ix in 0..=aw_nx {
+        let fx = ix as f64 / aw_nx as f64;
+        for iz in 0..=aw_nz {
+            let fz = iz as f64 / aw_nz as f64;
+            let z = -14500.0 + fz * 29000.0;
+            let coast_wave = (fz * 9.0).sin() * 480.0 + (fz * 21.0).cos() * 210.0;
+            let x = -16400.0 + coast_wave - fx * 3800.0;
+            let env_z = (fz * std::f64::consts::PI).sin().powf(0.85);
+            let env_x = (fx * std::f64::consts::PI).sin().powf(0.75);
+            let n1 = fbm2d(x * 0.00028 + 4.1, z * 0.00022 + 2.7, 5);
+            let n2 = fbm2d(x * 0.00095 + 1.3, z * 0.00085 + 6.2, 4);
+            let ridge = (1.0 - (n1 * 2.0 - 1.0).abs()).powf(1.3);
+            let y = if ix == 0 {
+                -3.0
+            } else {
+                2.5 + env_z * env_x * (140.0 + ridge * 410.0 + n2 * 115.0)
+            };
+            aw_grid[ix][iz] = Vec3::new(x, y, z);
+        }
+    }
+    for ix in 0..=aw_nx {
+        for iz in 0..=aw_nz {
+            let p = aw_grid[ix][iz];
+            let pl = aw_grid[ix][iz.saturating_sub(1)];
+            let pr = aw_grid[ix][(iz + 1).min(aw_nz)];
+            let pd = aw_grid[ix.saturating_sub(1)][iz];
+            let pu = aw_grid[(ix + 1).min(aw_nx)][iz];
+            let mut n = pr.sub(pl).cross(pu.sub(pd)).norm();
+            if n.y < 0.0 { n = n.scale(-1.0); }
+            let forest = smoothstep(18.0, 120.0, p.y);
+            let r = (108.0 * (1.0 - forest) + 46.0 * forest) as u8;
+            let g = (112.0 * (1.0 - forest) + 74.0 * forest) as u8;
+            let b = (102.0 * (1.0 - forest) + 52.0 * forest) as u8;
+            opaque.push_v(p, n, [p.x as f32 * 0.004, p.z as f32 * 0.004], pack_rgba8(r, g, b, 255), mat_land);
+        }
+    }
+    let aw_stride = (aw_nz + 1) as u32;
+    for ix in 0..aw_nx as u32 {
+        for iz in 0..aw_nz as u32 {
+            let a = aw_base + ix * aw_stride + iz;
+            let b = a + 1;
+            let c = a + aw_stride;
+            let d = c + 1;
+            opaque.push_tri(a, b, c);
+            opaque.push_tri(b, d, c);
+        }
     }
 }

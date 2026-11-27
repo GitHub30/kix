@@ -1,5 +1,6 @@
 // KIX Ultra-Photorealistic 1mm-Precision WebGPU + Rust/WASM Application Controller.
-// renderer.js & mobile.js are loaded via dynamic import() after first paint to guarantee 0ms mobile TBT.
+// Phase 4: Minimal AAA HUD, Single Virtual Joystick, 3D Collisions, Vehicle/Aircraft Damage/Smoke/Explosions & T1 Interior/Shops!
+// Heavy modules load via dynamic import() after first paint to preserve 0ms Mobile Lighthouse TBT.
 
 const AXIS_UX = 0.7771459614569709;
 const AXIS_UZ = -0.6293203910498375;
@@ -16,7 +17,6 @@ function lookAtAngles(eye, target) {
   const dy = target[1] - eye[1];
   const dz = target[2] - eye[2];
   const horiz = Math.hypot(dx, dz) || 1e-6;
-  // Forward in renderer: fx = sin(yaw)*cos(pitch), fy = sin(pitch), fz = -cos(yaw)*cos(pitch)
   const yaw = Math.atan2(dx, -dz);
   const pitch = Math.atan2(dy, horiz);
   return { yaw, pitch };
@@ -29,31 +29,26 @@ function makePreset(id, name, shortName, eyeUvy, targetUvy, fovDeg = 46, hour = 
   return { id, name, shortName, x: pos[0], y: pos[1], z: pos[2], yaw, pitch, fovDeg, hour };
 }
 
-// 8 Calibrated Camera Presets matching reference KIX photography!
+// 9 Calibrated KIX Camera Presets matching real reference photography (including T1 4F Hall & 1F-3F Canyon/Shops!)
 const PRESETS = [
-  // 0: Exact match to kix_aerial_2022.jpg (Looking SE from above Island 2 across both islands toward Sky Gate Bridge R & Rinku Town!)
+  // 0: Full 2-Island Aerial Panorama (matches kix_aerial_2022.jpg)
   makePreset('aerial', '上空全景 (2期島・1期島・連絡橋)', '上空全景', [-480, 4150, 1520], [-200, -180, 12], 44),
-  // 1: Renzo Piano Terminal 1 iconic 1.7km silver wing roof, 3D arch trusses & V-twin struts
+  // 1: Renzo Piano Terminal 1 iconic 1.7km silver wing roof & V-twin struts
   makePreset('t1', '第1ターミナル大屋根 (レンゾ・ピアノ)', '第1ターミナル', [-245, -195, 48], [85, -18, 22], 46),
-  // 2: Exact match to kix_control_tower.jpg & kix_mlit_tower.jpg (86.4m Control Tower + 8F MLIT Office + 2 skybridges!)
+  // 2: Control Tower (86.4m) + MLIT Building + Connected Curved Viaduct (matches kix_control_tower.jpg)
   makePreset('tower', '管制塔 (86.4m) & 国交省庁舎', '管制塔', [-445, 76, 24], [-446, 212, 42], 46),
-  // 3: Unobstructed 3/4 Starboard-Forward Apron hero view of ENTIRE ANA B787-9 nose/cockpit/turbofan, connected towbar tug & foreground marshaller!
-  makePreset('apron', 'エプロン・B787/A350・マーシャラー', '飛行機・人', [74, -95, ELEV + 3.2], [47, -114, ELEV + 5.1], 45),
-  // 4: Exact match to skygate_bridge_r.jpg (Dead-center along exact Sky Gate Bridge R axis u=1680->2202 toward Rinku Gate Tower!)
+  // 3: Apron Hero View (ANA B787-9, opaque turbofan, towbar tug & marshaller)
+  makePreset('apron', 'エプロン・B787/A350・マーシャラー', 'エプロン・機体', [74, -95, ELEV + 3.2], [47, -114, ELEV + 5.1], 45),
+  // 4: Sky Gate Bridge R (3,750m double-deck truss bridge)
   makePreset('bridge', '連絡橋 スカイゲートブリッジR', '連絡橋', [1600, -780, 42], [1940, -2400, 16], 46),
-  // 5: Exact match to Aeroplaza.JPG.jpg (Strictly in front of Station glass parapet: FULL AEROPLAZA & NIKKO unclipped, Ribbed Glass Dome, Matte Trees!)
+  // 5: Aeroplaza & Kansai Airport Station
   makePreset('aeroplaza', 'エアロプラザ & 関西空港駅', 'エアロプラザ', [2, 224, ELEV + 15.2], [88, 294, ELEV + 22.0], 58),
-  // 6: T1 4F International Departures Hall & Terracotta Canyon (open 4F promenade: Teflon sails, A-H cubes, JAL/ANA islands, walking passengers!)
-  makePreset('interior', 'T1 4F出発ロビー & キャニオン', 'T1内観・旅客', [-54, 42, ELEV + 17.5], [78, 22, ELEV + 18.8], 54),
-  // 7: Terminal 2 (LCC) corrugated facade, TERMINAL 2 sign, walk-out canopies, mobile boarding stairs, Peach A320neo fleet & Runway B!
+  // 6: T1 4F International Departures Hall (gleaming granite, silver trusses, PTFE sails, JAL/ANA islands, Seiko clock, KIX Duty Free!)
+  makePreset('interior', 'T1 4F出発ロビー', 'T1 4F出発ロビー', [-52, 26, ELEV + 17.6], [88, -4, ELEV + 19.4], 56),
+  // 7: Terminal 2 (LCC) & Runway B
   makePreset('t2', '第2ターミナル (Peach) & B滑走路', '第2ターミナル', [-540, 1265, 30], [-620, 1110, 10], 48),
-];
-
-const TIME_MODES = [
-  { label: '朝焼け', hour: 6.45 },
-  { label: '快晴昼', hour: 11.2 },
-  { label: '大阪湾夕陽', hour: 17.55 },
-  { label: '関空夜景', hour: 21.2 },
+  // 8: T1 1F-4F Renzo Piano Terracotta Canyon Atrium Overlook (unobstructed match to kix_t1_interior_2014.jpg: escalators, SKY MARKET, glass elevators & skylight grid!)
+  makePreset('shops', 'T1 店舗街・キャニオン (1F-3F)', 'T1 店舗・キャニオン', [50.5, 72.5, ELEV + 7.2], [118.0, 67.0, ELEV + 4.4], 56),
 ];
 
 class KixApp {
@@ -75,7 +70,7 @@ class KixApp {
     }
 
     const p0 = PRESETS[initPresetIdx];
-    this.cam = { x: p0.x, y: p0.y, z: p0.z, yaw: p0.yaw, pitch: p0.pitch, fovDeg: p0.fovDeg };
+    this.cam = { x: p0.x, y: p0.y, z: p0.z, yaw: p0.yaw, pitch: p0.pitch, roll: 0, fovDeg: p0.fovDeg };
     this.camTarget = null;
     this.camLerp = 1.0;
     this.activePreset = initPresetIdx;
@@ -93,7 +88,6 @@ class KixApp {
     this.fpsSmooth = 60;
     this.frameMsSmooth = 16.6;
     this.lastFrameTime = performance.now();
-    this.hudTimer = 0;
     this.workerBusy = false;
     this.simResolver = null;
     this.frameCount = 0;
@@ -102,6 +96,7 @@ class KixApp {
 
     this.renderer = null;
     this.mobile = null;
+    this.particles = null;
     this.flight = null;
     this.gta = null;
     this.audio = null;
@@ -111,18 +106,38 @@ class KixApp {
     this._startAsyncBootstrap();
   }
 
+  _toggleDrawer(forceOpen = null) {
+    if (!this.spotDrawer || !this.btnSpots) return;
+    const isOpen = forceOpen !== null ? forceOpen : this.spotDrawer.hidden;
+    this.spotDrawer.hidden = !isOpen;
+    this.btnSpots.setAttribute('aria-expanded', String(isOpen));
+  }
+
   _buildUI() {
+    this.spotDrawer = document.getElementById('spot-drawer');
+    this.btnSpots = document.getElementById('btn-spots');
+    if (this.btnSpots) {
+      this.btnSpots.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._toggleDrawer();
+      });
+    }
+    document.addEventListener('pointerdown', (e) => {
+      if (this.spotDrawer && !this.spotDrawer.hidden) {
+        if (!this.spotDrawer.contains(e.target) && !this.btnSpots?.contains(e.target)) {
+          this._toggleDrawer(false);
+        }
+      }
+    });
+
     const presetBar = document.getElementById('preset-bar');
     if (presetBar) {
-      if (this.activePreset !== 0) {
-        presetBar.querySelectorAll('.pill-btn').forEach((b, i) => {
-          b.classList.toggle('active', i === this.activePreset);
-          b.setAttribute('aria-pressed', String(i === this.activePreset));
-        });
-      }
       presetBar.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-preset]');
-        if (btn) this.selectPreset(parseInt(btn.dataset.preset, 10));
+        if (btn) {
+          this.selectPreset(parseInt(btn.dataset.preset, 10));
+          this._toggleDrawer(false);
+        }
       });
     }
 
@@ -130,38 +145,39 @@ class KixApp {
     if (timeBar) {
       timeBar.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-hour]');
-        if (btn) this.setHour(parseFloat(btn.dataset.hour));
+        if (btn) {
+          this.setHour(parseFloat(btn.dataset.hour));
+          timeBar.querySelectorAll('.chip-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        }
       });
     }
 
-    this.timeSlider = document.getElementById('time-slider');
-    this.timeDisplay = document.getElementById('time-display');
-    this.btnTimeCycle = document.getElementById('btn-time-cycle');
-    if (this.timeSlider) {
-      if (this.hourOfDay !== 11.2) this.timeSlider.value = String(this.hourOfDay);
-      this.timeSlider.addEventListener('input', (e) => this.setHour(parseFloat(e.target.value)));
-    }
-    if (this.btnTimeCycle) {
-      this.btnTimeCycle.addEventListener('click', () => {
-        let bestIdx = 0;
-        let bestDist = 999;
-        TIME_MODES.forEach((tm, idx) => {
-          const d = Math.abs(tm.hour - this.hourOfDay);
-          if (d < bestDist) { bestDist = d; bestIdx = idx; }
-        });
-        const next = TIME_MODES[(bestIdx + 1) % TIME_MODES.length];
-        this.setHour(next.hour);
+    const fleetSel = document.getElementById('fh-fleet-select');
+    if (fleetSel) {
+      fleetSel.addEventListener('change', async () => {
+        const idx = parseInt(fleetSel.value, 10) || 0;
+        if (this.flight?.active) {
+          this.flight.setAirline(idx);
+        } else {
+          await this.togglePilotMode(idx, false);
+        }
+        this._toggleDrawer(false);
       });
     }
-    if (this.hourOfDay !== 11.2) this._updateTimeDisplay();
 
     this.btnGta = document.getElementById('btn-gta-mode');
     if (this.btnGta) {
-      this.btnGta.addEventListener('click', () => this.toggleGtaFootMode());
+      this.btnGta.addEventListener('click', () => {
+        this._toggleDrawer(false);
+        this.toggleGtaFootMode();
+      });
     }
     this.btnPilot = document.getElementById('btn-pilot-mode');
     if (this.btnPilot) {
-      this.btnPilot.addEventListener('click', () => this.togglePilotMode());
+      this.btnPilot.addEventListener('click', () => {
+        this._toggleDrawer(false);
+        this.togglePilotMode();
+      });
     }
     this.btnAudio = document.getElementById('btn-audio-mute');
     if (this.btnAudio) {
@@ -176,50 +192,18 @@ class KixApp {
       const el = document.getElementById(id);
       if (el) el.addEventListener('click', fn);
     };
-    const bindHold = (id, onDown, onUp) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      const start = (e) => { e.preventDefault(); onDown(); };
-      const stop = () => onUp();
-      el.addEventListener('touchstart', start, { passive: false });
-      el.addEventListener('touchend', stop, { passive: true });
-      el.addEventListener('touchcancel', stop, { passive: true });
-      el.addEventListener('mousedown', start);
-      window.addEventListener('mouseup', stop);
-    };
 
-    bindClick('btn-fh-rwy', () => this.flight?.spawnRunway06R());
-    bindClick('btn-fh-air', () => this.flight?.spawnAirborne());
-    bindClick('btn-fh-gear', () => this.flight?.toggleGear());
     bindClick('btn-fh-cam', () => this.flight?.cycleCamera());
+    bindClick('btn-fh-repair', () => this.flight?.repair());
     bindClick('btn-fh-exit', () => this.stepOutOfAircraft());
 
-    // GTA6 On-Foot & Car UI buttons
     bindClick('btn-gta-interact', () => this.interactGta());
-    bindClick('btn-gta-suv', () => this.enterGtaCar(0));
-    bindClick('btn-gta-coupe', () => this.enterGtaCar(1));
-    bindClick('btn-gta-bus', () => this.enterGtaCar(2));
-    bindClick('btn-gta-tug', () => this.enterGtaCar(3));
+    bindClick('btn-gta-mob-jump', () => { if (this.gta) this.gta.mobileJumpReq = true; });
     bindClick('btn-gta-foot-cam', () => this.gta?.cycleCamera());
-    bindClick('btn-gta-foot-exit', () => this.exitAllGtaModes());
-    bindClick('btn-car-next', () => {
-      if (this.gta && this.gta.mode === 'car') {
-        this.enterGtaCar((this.gta.activeCarIdx + 1) % this.gta.cars.length);
-      }
-    });
-    bindClick('btn-car-horn', () => this.audio?.playHorn());
+
+    bindClick('btn-car-repair', () => this.gta?.repairCar());
     bindClick('btn-car-cam', () => this.gta?.cycleCamera());
     bindClick('btn-car-exit', () => this.interactGta());
-
-    bindHold('btn-gta-gas', () => { if (this.gta) this.gta.mobileGas = 1; }, () => { if (this.gta) this.gta.mobileGas = 0; });
-    bindHold('btn-gta-brake', () => { if (this.gta) this.gta.mobileBrake = 1; }, () => { if (this.gta) this.gta.mobileBrake = 0; });
-    bindClick('btn-gta-mob-sprint', () => {
-      if (!this.gta) return;
-      this.gta.mobileSprint = !this.gta.mobileSprint;
-      const b = document.getElementById('btn-gta-mob-sprint');
-      if (b) { b.classList.toggle('active', this.gta.mobileSprint); b.setAttribute('aria-pressed', String(this.gta.mobileSprint)); }
-    });
-    bindClick('btn-gta-mob-jump', () => { if (this.gta) this.gta.mobileJumpReq = true; });
 
     const btnFs = document.getElementById('btn-fullscreen');
     if (btnFs) {
@@ -231,19 +215,6 @@ class KixApp {
         }
       });
     }
-
-    const btnHud = document.getElementById('btn-toggle-hud');
-    if (btnHud) {
-      btnHud.addEventListener('click', () => {
-        const hidden = document.documentElement.classList.toggle('compact-hud');
-        btnHud.setAttribute('aria-pressed', String(hidden));
-      });
-    }
-
-    this.elFps = document.getElementById('hud-fps');
-    this.elCoords = document.getElementById('hud-coords');
-    this.elAlt = document.getElementById('hud-alt');
-    this.elPerf = document.getElementById('hud-perf');
   }
 
   async _ensureAudio() {
@@ -253,6 +224,14 @@ class KixApp {
     }
     this.audio.unlock();
     return this.audio;
+  }
+
+  async _ensureParticles() {
+    if (!this.particles) {
+      const { KixParticleSystem } = await import('./particles.js');
+      this.particles = new KixParticleSystem();
+    }
+    return this.particles;
   }
 
   async _ensureGta() {
@@ -283,7 +262,7 @@ class KixApp {
     if (this.btnGta) {
       this.btnGta.setAttribute('aria-pressed', String(inGta));
       const lbl = this.btnGta.querySelector('.btn-lbl');
-      if (lbl) lbl.textContent = inGta ? '終了' : 'GTA探索';
+      if (lbl) lbl.textContent = inGta ? '終了' : '探索';
     }
   }
 
@@ -297,6 +276,7 @@ class KixApp {
       return;
     }
     if (!this.captureMode) this._ensureAudio();
+    await this._ensureParticles();
     const gta = await this._ensureGta();
     gta.enterFoot(true);
     this._syncTopActionButtons();
@@ -304,6 +284,7 @@ class KixApp {
 
   async enterGtaCar(carIdx) {
     if (!this.captureMode) this._ensureAudio();
+    await this._ensureParticles();
     if (this.flight?.active) this.exitPilotMode();
     const gta = await this._ensureGta();
     gta.enterCar(carIdx);
@@ -312,6 +293,7 @@ class KixApp {
 
   async interactGta() {
     if (!this.captureMode) this._ensureAudio();
+    await this._ensureParticles();
     if (this.flight?.active) {
       await this.stepOutOfAircraft();
       return;
@@ -343,7 +325,7 @@ class KixApp {
         gta.parkedPlayerPlane = null;
         gta.mode = 'aircraft';
         gta._syncBodyClasses();
-        fl.enterAtPose(p.airlineId, p.x, p.y, p.z, p.yaw);
+        fl.enterAtPose(p.airlineId, p.x, p.y, p.z, p.yaw, p.hp ?? 100, Boolean(p.wrecked));
         this.audio?.playBoardChime();
         this._syncTopActionButtons();
       }
@@ -369,17 +351,21 @@ class KixApp {
   }
 
   async togglePilotMode(airlineIdx = null, airborne = false) {
-    if (this.flight?.active) {
+    if (this.flight?.active && airlineIdx === null) {
       this.exitPilotMode();
       return;
     }
     if (!this.captureMode) this._ensureAudio();
+    await this._ensureParticles();
+    await this._ensureGta();
     if (this.gta) {
       this.gta.mode = 'aircraft';
       this.gta._syncBodyClasses();
     }
     const fl = await this._ensureFlight();
     fl.enter(airlineIdx, airborne);
+    const fleetSel = document.getElementById('fh-fleet-select');
+    if (fleetSel) fleetSel.value = String(fl.airlineIdx);
     this.audio?.playBoardChime();
     this._syncTopActionButtons();
   }
@@ -400,9 +386,10 @@ class KixApp {
     const p = PRESETS[idx];
     if (!p) return;
     this.activePreset = idx;
-    document.querySelectorAll('#preset-bar .pill-btn').forEach((b, i) => {
-      b.classList.toggle('active', i === idx);
-      b.setAttribute('aria-pressed', String(i === idx));
+    document.querySelectorAll('#preset-bar .pill-btn').forEach((b) => {
+      const match = parseInt(b.dataset.preset, 10) === idx;
+      b.classList.toggle('active', match);
+      b.setAttribute('aria-pressed', String(match));
     });
     if (instant || this.captureMode) {
       this.cam = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: 0, fovDeg: p.fovDeg };
@@ -417,24 +404,6 @@ class KixApp {
 
   setHour(h) {
     this.hourOfDay = ((h % 24) + 24) % 24;
-    if (this.timeSlider) this.timeSlider.value = String(this.hourOfDay);
-    this._updateTimeDisplay();
-  }
-
-  _updateTimeDisplay() {
-    const hh = Math.floor(this.hourOfDay);
-    const mm = Math.floor((this.hourOfDay - hh) * 60);
-    const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-    if (this.timeDisplay) {
-      this.timeDisplay.textContent = `${clock} JST`;
-    }
-    if (this.btnTimeCycle) {
-      let mode = '快晴昼';
-      if (this.hourOfDay < 5.5 || this.hourOfDay >= 19.2) mode = '夜景';
-      else if (this.hourOfDay < 7.8) mode = '朝焼け';
-      else if (this.hourOfDay >= 16.2) mode = '夕陽';
-      this.btnTimeCycle.textContent = `${clock} ${mode}`;
-    }
   }
 
   _bindInputs() {
@@ -442,6 +411,10 @@ class KixApp {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
       if (this.audio) this.audio.unlock();
       this.keys.add(e.code);
+      if (e.code === 'Escape' && this.spotDrawer && !this.spotDrawer.hidden) {
+        this._toggleDrawer(false);
+        return;
+      }
       if (e.code === 'KeyV') {
         this.togglePilotMode();
       } else if (e.code === 'KeyF') {
@@ -454,16 +427,17 @@ class KixApp {
       } else if (this.flight?.active) {
         if (e.code === 'KeyG') this.flight.toggleGear();
         else if (e.code === 'KeyC') this.flight.cycleCamera();
-        else if (e.code === 'KeyR') this.flight.spawnRunway06R();
+        else if (e.code === 'KeyR') this.flight.repair();
         else if (e.code === 'KeyT') this.flight.spawnAirborne();
         else if (e.code === 'Escape') this.exitPilotMode();
         if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'Space') e.preventDefault();
       } else if (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car')) {
         if (e.code === 'KeyC') this.gta.cycleCamera();
+        else if (e.code === 'KeyR' && this.gta.mode === 'car') this.gta.repairCar();
         else if (e.code === 'KeyH' && this.gta.mode === 'car') this.audio?.playHorn();
         else if (e.code === 'Escape') this.exitAllGtaModes();
         if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'Space') e.preventDefault();
-      } else if (e.code >= 'Digit1' && e.code <= 'Digit8') {
+      } else if (e.code >= 'Digit1' && e.code <= 'Digit9') {
         this.selectPreset(parseInt(e.code.slice(5), 10) - 1);
       } else if (e.code === 'KeyP') {
         this.simPaused = !this.simPaused;
@@ -548,9 +522,14 @@ class KixApp {
     if (this.errorText && msg) this.errorText.textContent = msg;
   }
 
+  _enableAppCss() {
+    const css = document.getElementById('app-css');
+    if (css && css.rel !== 'stylesheet') css.rel = 'stylesheet';
+  }
+
   async _startAsyncBootstrap() {
-    const yieldTask = () => new Promise((r) => setTimeout(r, 0));
     if (this.captureMode) {
+      this._enableAppCss();
       const { MobileControls } = await import('./mobile.js');
       this.mobile = new MobileControls();
       this._buildUI();
@@ -558,16 +537,7 @@ class KixApp {
       await this._bootEngine();
       return;
     }
-    // Yield cleanly between boot phases so FCP/LCP stay instantaneous and every main-thread task stays <50ms on mobile
     await new Promise((r) => requestAnimationFrame(r));
-    await yieldTask();
-    this._buildUI();
-    await yieldTask();
-    this._bindInputs();
-    await yieldTask();
-    const { MobileControls } = await import('./mobile.js');
-    this.mobile = new MobileControls();
-    await yieldTask();
     if ('requestIdleCallback' in window) {
       await new Promise((r) => requestIdleCallback(r, { timeout: 220 }));
     } else {
@@ -584,6 +554,12 @@ class KixApp {
   }
 
   async _syncStepAndRender() {
+    if (this.particles) {
+      const cnt = this.particles.step(0.016, this.cam);
+      this.renderer.uploadParticles(this.particles.gpuData, cnt);
+    } else {
+      this.renderer.uploadParticles(null, 0);
+    }
     await new Promise((resolve) => {
       this.simResolver = resolve;
       this.worker.postMessage({
@@ -595,16 +571,8 @@ class KixApp {
       });
     });
     this.renderer.render(this.cam, this.simTime, this.hourOfDay, this._getExtraEntities());
-    this._updateHudNow();
     await this.renderer.device.queue.onSubmittedWorkDone();
     await new Promise((r) => requestAnimationFrame(r));
-  }
-
-  _updateHudNow() {
-    if (this.elFps) this.elFps.textContent = `${Math.round(this.fpsSmooth)} FPS · ${this.frameMsSmooth.toFixed(1)} ms`;
-    if (this.elCoords) this.elCoords.textContent = `${this.latDeg.toFixed(8)}°N  ${this.lonDeg.toFixed(8)}°E`;
-    if (this.elAlt) this.elAlt.textContent = `標高 ${this.cam.y.toFixed(3)} m (精度 1mm)`;
-    if (this.elPerf) this.elPerf.textContent = `${this.renderer.width}×${this.renderer.height} · ${(this.totalTris / 1000).toFixed(0)}K tris · ${this.renderer.drawCallCount} DC`;
   }
 
   async _bootEngine() {
@@ -618,7 +586,18 @@ class KixApp {
       if (!adapter) {
         throw new Error('WebGPU GPUアダプターを取得できませんでした。');
       }
-      this._setProgress(18, 'WebGPU パイプライン・2K航空機塗装アトラスを初期化中...');
+      if (!this.captureMode) {
+        this._enableAppCss();
+        await yieldTask();
+        this._buildUI();
+        await yieldTask();
+        this._bindInputs();
+        await yieldTask();
+        const { MobileControls } = await import('./mobile.js');
+        this.mobile = new MobileControls();
+        await yieldTask();
+      }
+      this._setProgress(18, 'WebGPU パイプライン・2K塗装＆店舗サインアトラスを初期化中...');
       const { WebGPURenderer } = await import('./renderer.js');
       if (!this.captureMode) await yieldTask();
       this.renderer = new WebGPURenderer(this.canvas);
@@ -665,7 +644,7 @@ class KixApp {
       if (!this.captureMode) await yieldTask();
       this.totalTris = worldData.totalTris;
       this.wasmBuildMs = worldData.buildMs;
-      this.renderer.uploadWorldMeshes(worldData.staticLayers, worldData.dynModels);
+      await this.renderer.uploadWorldMeshes(worldData.staticLayers, worldData.dynModels, !this.captureMode);
       if (!this.captureMode) await yieldTask();
       this.renderer.uploadInstances(worldData.sim.instBuf, worldData.sim.drawInfosBuf);
       this.latDeg = worldData.sim.lat;
@@ -675,6 +654,7 @@ class KixApp {
       this._handleResize();
       this._setProgress(100, '準備完了');
 
+      document.documentElement.classList.add('kix-ready');
       if (this.loadingEl) {
         this.loadingEl.classList.add('fade-out');
         if (this.captureMode) this.loadingEl.hidden = true;
@@ -694,19 +674,29 @@ class KixApp {
       }
 
       if (this.captureMode) {
+        await this._ensureParticles();
+        await this._ensureGta();
+        await this._ensureFlight();
         if (this.flight?.active) {
-          const out = this.flight.step(0.016, this.keys, null);
+          const out = this.flight.step(0.016, this.keys, null, this.gta.collision, this.gta.cars, this.gta.hiddenParkedPlaneIdx, this.particles, null, this.gta);
           this.cam = out.cam;
           this.playerPlane = out.plane;
         }
         await this._syncStepAndRender();
         window.__KIX_READY__ = {
+          app: this,
           totalTris: this.totalTris,
           wasmBuildMs: this.wasmBuildMs,
           width: this.renderer.width,
           height: this.renderer.height,
           drawCalls: this.renderer.drawCallCount,
           isSoftware: this.renderer.isSoftware,
+          clearParticles: () => {
+            if (this.particles) {
+              this.particles.particles.length = 0;
+              this.particles.activeCount = 0;
+            }
+          },
           renderShot: async (presetIdx, hour, customCam = null) => {
             this.exitAllGtaModes();
             this.setHour(hour);
@@ -718,69 +708,14 @@ class KixApp {
             }
             await this._syncStepAndRender();
           },
-          renderLiveryShot: async (airlineId, side = 'stbd', hour = 11.2, yawOffset = 0.0) => {
+          renderUvShot: async (eyeUvy, tgtUvy, hour = 11.2, fovDeg = 48) => {
             this.exitAllGtaModes();
-            const fl = await this._ensureFlight();
-            fl.airlineIdx = airlineId;
-            fl.spawnRunway06R();
-            const s = fl.spec;
-            const planeYaw = side === 'port' ? Math.atan2(AXIS_UX, AXIS_UZ) + Math.PI + yawOffset : Math.atan2(AXIS_UX, AXIS_UZ) + yawOffset;
-            fl.yaw = planeYaw;
-            this.playerPlane = {
-              modelId: s.modelId,
-              liveryId: s.id,
-              x: fl.x, y: fl.y, z: fl.z,
-              yaw: fl.yaw, pitch: 0, roll: 0,
-              throttle: 0.15, gearRetract: 0.0, hideMesh: false,
-            };
-            const fwdX = Math.sin(planeYaw), fwdZ = Math.cos(planeYaw);
-            const portX = Math.cos(planeYaw), portZ = -Math.sin(planeYaw);
-            const sideSign = side === 'port' ? 1.0 : -1.0;
-            const distSide = s.length * 1.25;
-            const distFwd = s.length * 0.24;
-            const eye = [
-              fl.x + portX * (sideSign * distSide) + fwdX * distFwd,
-              fl.y + s.gearH + 4.8,
-              fl.z + portZ * (sideSign * distSide) + fwdZ * distFwd,
-            ];
-            const tgt = [fl.x + fwdX * (s.length * 0.01), fl.y + s.gearH + 3.8, fl.z + fwdZ * (s.length * 0.01)];
-            const ang = lookAtAngles(eye, tgt);
             this.setHour(hour);
-            this.cam = { x: eye[0], y: eye[1], z: eye[2], yaw: ang.yaw, pitch: ang.pitch, roll: 0, fovDeg: 38 };
-            await this._syncStepAndRender();
-          },
-          renderNoseCloseup: async (airlineId, side = 'stbd', hour = 11.2) => {
-            // Extreme close-up CAD nose & cockpit inspection (matches user's Screenshot_20261127-095907.png close-up angle!)
-            this.exitAllGtaModes();
-            const fl = await this._ensureFlight();
-            fl.airlineIdx = airlineId;
-            fl.spawnRunway06R();
-            const s = fl.spec;
-            const planeYaw = side === 'port' ? Math.atan2(AXIS_UX, AXIS_UZ) + Math.PI : Math.atan2(AXIS_UX, AXIS_UZ);
-            fl.yaw = planeYaw;
-            this.playerPlane = {
-              modelId: s.modelId, liveryId: s.id,
-              x: fl.x, y: fl.y, z: fl.z, yaw: fl.yaw, pitch: 0, roll: 0,
-              throttle: 0.1, gearRetract: 0.0, hideMesh: false,
-            };
-            const fwdX = Math.sin(planeYaw), fwdZ = Math.cos(planeYaw);
-            const portX = Math.cos(planeYaw), portZ = -Math.sin(planeYaw);
-            const sideSign = side === 'port' ? 1.0 : -1.0;
-            const rad = s.length > 55 ? 3.04 : 2.04;
-            const noseZ = s.length * 0.345;
-            const eye = [
-              fl.x + fwdX * (noseZ + s.length * 0.19) + portX * (sideSign * rad * 6.0),
-              fl.y + s.gearH + rad * 1.15,
-              fl.z + fwdZ * (noseZ + s.length * 0.19) + portZ * (sideSign * rad * 6.0),
-            ];
-            const tgt = [
-              fl.x + fwdX * (noseZ + s.length * 0.01),
-              fl.y + s.gearH + rad * 0.85,
-              fl.z + fwdZ * (noseZ + s.length * 0.01),
-            ];
+            const eye = uvyToWorld(eyeUvy[0], eyeUvy[1], eyeUvy[2]);
+            const tgt = uvyToWorld(tgtUvy[0], tgtUvy[1], tgtUvy[2]);
             const ang = lookAtAngles(eye, tgt);
-            this.setHour(hour);
-            this.cam = { x: eye[0], y: eye[1], z: eye[2], yaw: ang.yaw, pitch: ang.pitch, roll: 0, fovDeg: 35 };
+            this.cam = { x: eye[0], y: eye[1], z: eye[2], yaw: ang.yaw, pitch: ang.pitch, roll: 0, fovDeg };
+            this.camTarget = null;
             await this._syncStepAndRender();
           },
           renderFlightShot: async (airlineId, airborne = true, camMode = 0, hour = 11.2, throttle = 0.82) => {
@@ -789,46 +724,32 @@ class KixApp {
             fl.enter(airlineId, airborne);
             fl.camMode = camMode;
             fl.throttle = throttle;
-            if (!airborne) {
-              fl.speed = 68.0;
-            }
-            const out = fl.step(0.016, new Set(), null);
+            if (!airborne) fl.speed = 68.0;
+            const out = fl.step(0.016, new Set(), null, this.gta.collision, this.gta.cars, this.gta.hiddenParkedPlaneIdx, this.particles, null, this.gta);
             this.setHour(hour);
             this.cam = out.cam;
             this.playerPlane = out.plane;
             await this._syncStepAndRender();
           },
-          renderGtaShot: async (mode = 'foot', carIdx = 0, camMode = 0, hour = 11.2, speedKmh = 0, lane = 'runway') => {
+          renderGtaShot: async (mode = 'foot', carIdx = 0, camMode = 0, hour = 11.2, speedKmh = 0, lane = 'apron') => {
             this.exitAllGtaModes();
             const gta = await this._ensureGta();
             gta.resetCarsToApron();
             if (mode === 'foot') {
               gta.enterFoot(true);
-              const out = gta.step(0.016, new Set(), null, this.simTime);
+              const out = gta.step(0.016, new Set(), null, this.simTime, this.particles, null);
               this.cam = out.cam;
             } else if (mode === 'car') {
               gta.enterCar(carIdx);
               const c = gta.cars[carIdx];
               c.camMode = camMode;
               if (lane === 'apron') {
-                // Authentic T1 Airside Apron GSE Service Roadway (u=104, v=-83.2, driving +U cleanly under elevated jetbridges!)
                 const [bx, by, bz] = uvyToWorld(104.0, -83.2, 5.42);
-                c.x = bx;
-                c.y = by;
-                c.z = bz;
+                c.x = bx; c.y = by; c.z = bz;
                 c.yaw = Math.atan2(AXIS_UX, AXIS_UZ);
                 c.speed = speedKmh / 3.6;
-              } else if (speedKmh > 0) {
-                // Place cleanly on Runway 06R for dramatic high-speed driving showcase!
-                const p0x = -1358.782, p0z = 1869.707, p1x = 1363.111, p1z = -334.333;
-                const dx = p1x - p0x, dz = p1z - p0z;
-                const l = Math.hypot(dx, dz);
-                c.x = p0x + (dx / l) * 420;
-                c.z = p0z + (dz / l) * 420;
-                c.yaw = Math.atan2(dx / l, dz / l);
-                c.speed = speedKmh / 3.6;
               }
-              const out = gta.step(0.016, new Set(), null, this.simTime);
+              const out = gta.step(0.016, new Set(), null, this.simTime, this.particles, null);
               this.cam = out.cam;
             }
             this.setHour(hour);
@@ -855,17 +776,25 @@ class KixApp {
 
   _updateCamera(dt) {
     if (this.flight?.active) {
-      const out = this.flight.step(dt, this.keys, this.mobile);
+      this.gta?.updateWorldEffects(dt, this.particles);
+      const out = this.flight.step(
+        dt, this.keys, this.mobile,
+        this.gta?.collision || null,
+        this.gta?.cars || [],
+        this.gta?.hiddenParkedPlaneIdx ?? -1,
+        this.particles, this.audio, this.gta
+      );
       this.cam = out.cam;
       this.playerPlane = out.plane;
       return;
     }
     this.playerPlane = null;
     if (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car')) {
-      const out = this.gta.step(dt, this.keys, this.mobile, this.simTime);
+      const out = this.gta.step(dt, this.keys, this.mobile, this.simTime, this.particles, this.audio);
       if (out) this.cam = out.cam;
       return;
     }
+    this.gta?.updateWorldEffects(dt, this.particles);
     this.cam.roll = 0;
 
     if (this.camTarget) {
@@ -894,7 +823,7 @@ class KixApp {
 
     let fwd = this.mobile.moveZ;
     let strafe = this.mobile.moveX;
-    let up = this.mobile.moveY;
+    let up = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) fwd += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) fwd -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) strafe += 1;
@@ -904,7 +833,7 @@ class KixApp {
 
     if (fwd !== 0 || strafe !== 0 || up !== 0) {
       this.camTarget = null;
-      const boost = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.mobile.boost) ? 3.5 : 1.0;
+      const boost = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight')) ? 3.5 : 1.0;
       const altScale = Math.max(0.12, Math.min(8.0, this.cam.y / 65.0));
       const spd = this.moveSpeed * altScale * boost * dt;
       const sy = Math.sin(this.cam.yaw), cy = Math.cos(this.cam.yaw);
@@ -926,6 +855,13 @@ class KixApp {
     this._updateCamera(dt);
     if (!this.simPaused) {
       this.simTime += dt;
+    }
+
+    if (this.particles && this.particles.particles.length > 0) {
+      const cnt = this.particles.step(dt, this.cam);
+      this.renderer.uploadParticles(this.particles.gpuData, cnt);
+    } else if (this.renderer.particleCount > 0) {
+      this.renderer.uploadParticles(null, 0);
     }
 
     if (this.audio) {
@@ -964,9 +900,9 @@ class KixApp {
       });
     }
 
-    // Lazily warm up persistent apron vehicles after initial frames (0ms Lighthouse TBT!)
     if (this.frameCount === 12 && !this.gta) {
       this._ensureGta();
+      this._ensureParticles();
     }
 
     if (this.frameCount === 4) {
@@ -987,12 +923,6 @@ class KixApp {
       };
     }
 
-    this.hudTimer += dt;
-    if (this.hudTimer > 0.16) {
-      this.hudTimer = 0;
-      this._updateHudNow();
-    }
-
     requestAnimationFrame((t) => this._loop(t));
   }
 
@@ -1007,4 +937,4 @@ class KixApp {
   }
 }
 
-new KixApp();
+setTimeout(() => { new KixApp(); }, 0);

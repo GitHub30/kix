@@ -317,16 +317,24 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         m.add_loft_grid_uv(&grid, &uvs, &norms, white, livery_mat);
     }
 
-    // APU titanium tailpipe nozzle at extreme tailcone apex
+    // Sculpted Dark Brushed-Titanium APU Exhaust Shroud + Matte Recessed Carbon Bore (ZERO bright cyan reflection disc!)
     {
         let (rx_t, yt_t, yb_t) = fuse_bounds(0.0);
         let ys_t = 0.5 * (yt_t + yb_t) * spec.radius_y;
+        let r0 = (spec.radius_x * rx_t * 0.85).max(0.17);
+        let r1 = (spec.radius_x * rx_t * 0.54).max(0.12);
+        let apu_shroud_mat = pack_mat(MAT_TRUSS, 0.58, 0.45, 0.0);
+        let apu_bore_mat = pack_mat(MAT_ARCH, 0.94, 0.04, 0.0);
         m.add_tube(
-            Vec3::new(0.0, y_fuse + ys_t, -half_l + 0.15),
+            Vec3::new(0.0, y_fuse + ys_t, -half_l + 0.16),
             Vec3::new(0.0, y_fuse + ys_t, -half_l - 0.28),
-            (spec.radius_x * rx_t * 0.85).max(0.16),
-            (spec.radius_x * rx_t * 0.50).max(0.11),
-            16, true, pack_rgba8(96, 102, 110, 255), metal_mat,
+            r0, r1, 18, false, pack_rgba8(54, 58, 66, 255), apu_shroud_mat,
+        );
+        // Dark matte recessed inner exhaust bore sealing the nozzle cleanly
+        m.add_tube(
+            Vec3::new(0.0, y_fuse + ys_t, -half_l - 0.06),
+            Vec3::new(0.0, y_fuse + ys_t, -half_l - 0.275),
+            r1 * 0.92, r1 * 0.88, 16, true, pack_rgba8(16, 18, 22, 255), apu_bore_mat,
         );
     }
 
@@ -426,7 +434,7 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
     // Matte charcoal-black aerospace rubber window seal mullions (ZERO glaring white specular sparkles!)
     let frame_col = pack_rgba8(12, 14, 18, 255);
     let dark_trim_col = pack_rgba8(14, 18, 24, 255);
-    let pitot_steel = pack_rgba8(78, 84, 92, 255);
+    let _pitot_steel = pack_rgba8(78, 84, 92, 255);
     let pitot_mat = pack_mat(MAT_TRUSS, 0.36, 0.78, 0.0);
 
     // A. Bold Glossy Piano-Black Airbus A350 Sweeping Curved "Zorro" Mask (u in 0..1.16, v_half = 0.84*ell -> iconic raccoon mask!)
@@ -559,17 +567,18 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             prev_w = cur_w;
         }
 
-        // Flush machined stainless L-shaped Pitot static probes w/ metallic mounting baseplate & compact 0.075m standoff!
+        // Flush machined stainless L-shaped Pitot static probes w/ slim satin aluminum mounting flange (zero dark nose dots!)
+        let pitot_satin = pack_rgba8(216, 222, 228, 255);
         for &(f_pit, phi_pit) in &[(0.54, -0.32), (0.48, -0.45), (0.40, -0.35)] {
             let tp = nose_t0 + (1.0 - nose_t0) * f_pit;
             let p_base = fuse_pt(tp, phi_pit, side_sgn);
             let n_p = fuse_normal(tp, phi_pit, side_sgn);
-            let p_pad = p_base.add(n_p.scale(0.010));
-            let p_out = p_base.add(n_p.scale(0.075));
-            let p_tip = p_out.add(Vec3::new(0.0, 0.0, 0.20));
-            m.add_tube(p_base, p_pad, 0.040, 0.036, 8, true, pitot_steel, pitot_mat);
-            m.add_tube(p_pad, p_out, 0.012, 0.010, 6, true, pitot_steel, pitot_mat);
-            m.add_tube(p_out, p_tip, 0.010, 0.005, 6, true, pitot_steel, pitot_mat);
+            let p_pad = p_base.add(n_p.scale(0.008));
+            let p_out = p_base.add(n_p.scale(0.068));
+            let p_tip = p_out.add(Vec3::new(0.0, 0.0, 0.19));
+            m.add_tube(p_base, p_pad, 0.018, 0.016, 8, true, pitot_satin, pitot_mat);
+            m.add_tube(p_pad, p_out, 0.009, 0.008, 6, true, pitot_satin, pitot_mat);
+            m.add_tube(p_out, p_tip, 0.008, 0.004, 6, true, pitot_satin, pitot_mat);
         }
     }
 
@@ -819,16 +828,15 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             m.add_loft_grid_uv(&eg, &euv, &enm, white, livery_mat);
         }
 
-        // Smooth 32-segment acoustic inner intake barrel + polished aluminum anti-ice lip ring!
-        let inner_prof: &[(f64, f64, u32)] = &[
-            (0.50, 0.83, chrome_col),
-            (0.48, 0.78, chrome_col),
-            (0.44, 0.75, dark_core),
-            (0.18, 0.74, dark_core),
+        // Smooth 32-segment INWARD-FACING polished aluminum anti-ice lip ring (0.50..0.455)
+        let lip_prof: &[(f64, f64, u32)] = &[
+            (0.50, 0.835, chrome_col),
+            (0.49, 0.795, chrome_col),
+            (0.455, 0.752, chrome_col),
         ];
-        let mut in_rings = Vec::new();
-        let mut in_cols = Vec::new();
-        for &(zf, rf, col) in inner_prof {
+        let mut lip_rings = Vec::new();
+        let mut lip_cols = Vec::new();
+        for &(zf, rf, col) in lip_prof {
             let pz = eng_z + zf * spec.engine_len;
             let mut ring = Vec::with_capacity(32);
             for k in 0..32 {
@@ -836,17 +844,75 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
                 let (sa, ca) = ang.sin_cos();
                 ring.push(Vec3::new(eng_x + ca * spec.engine_r * rf, eng_y + sa * spec.engine_r * rf, pz));
             }
-            ring.reverse();
+            lip_rings.push(ring);
+            lip_cols.push(col);
+        }
+        m.add_loft_rings_oriented(&lip_rings, true, &lip_cols, metal_mat, true);
+
+        // Strictly MATTE dark carbon-composite acoustic inner intake barrel (0.455..0.14) — ZERO pale sky reflection ring behind fan tips!
+        let acoustic_dark = pack_rgba8(16, 18, 22, 255);
+        let acoustic_mat = pack_mat(MAT_ARCH, 0.94, 0.04, 0.0);
+        let barrel_prof: &[(f64, f64, u32)] = &[
+            (0.455, 0.752, acoustic_dark),
+            (0.38,  0.744, acoustic_dark),
+            (0.14,  0.738, acoustic_dark),
+        ];
+        let mut in_rings = Vec::new();
+        let mut in_cols = Vec::new();
+        for &(zf, rf, col) in barrel_prof {
+            let pz = eng_z + zf * spec.engine_len;
+            let mut ring = Vec::with_capacity(32);
+            for k in 0..32 {
+                let ang = (k as f64 / 32.0) * std::f64::consts::TAU;
+                let (sa, ca) = ang.sin_cos();
+                ring.push(Vec3::new(eng_x + ca * spec.engine_r * rf, eng_y + sa * spec.engine_r * rf, pz));
+            }
             in_rings.push(ring);
             in_cols.push(col);
         }
-        m.add_loft_rings(&in_rings, true, &in_cols, metal_mat);
+        m.add_loft_rings_oriented(&in_rings, true, &in_cols, acoustic_mat, true);
+
+        // Smooth 24-segment INWARD-FACING matte dark rear bypass exhaust duct liner (eliminates rear see-through!)
+        let rear_in_prof: &[(f64, f64, u32)] = &[
+            (-0.18, 0.72, acoustic_dark),
+            (-0.46, 0.65, acoustic_dark),
+            (-0.52, 0.625, pack_rgba8(56, 60, 68, 255)),
+        ];
+        let mut rear_rings = Vec::new();
+        let mut rear_cols = Vec::new();
+        for &(zf, rf, col) in rear_in_prof {
+            let pz = eng_z + zf * spec.engine_len;
+            let mut ring = Vec::with_capacity(24);
+            for k in 0..24 {
+                let ang = (k as f64 / 24.0) * std::f64::consts::TAU;
+                let (sa, ca) = ang.sin_cos();
+                ring.push(Vec3::new(eng_x + ca * spec.engine_r * rf, eng_y + sa * spec.engine_r * rf, pz));
+            }
+            rear_rings.push(ring);
+            rear_cols.push(col);
+        }
+        m.add_loft_rings_oriented(&rear_rings, true, &rear_cols, acoustic_mat, true);
+
+        // Full-width strictly MATTE dark compressor & bypass bulkhead plug (100% opaque, zero sky reflection leak!)
+        m.add_tube(
+            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.14),
+            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.255),
+            spec.engine_r * 0.835, spec.engine_r * 0.835, 32, true,
+            acoustic_dark, acoustic_mat,
+        );
+        // Solid rear bypass bulkhead sealing the gap between outer bypass nozzle and titanium exhaust core!
+        m.add_tube(
+            Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.48),
+            Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.32),
+            spec.engine_r * 0.64, spec.engine_r * 0.68, 24, true,
+            acoustic_dark, acoustic_mat,
+        );
 
         // Hot-section Titanium Exhaust Core Cone, Dynamic Throttle Glow, Spinner & 24 Sculpted Wide-Chord Fan Blades!
         m.add_tube(
-            Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.48),
+            Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.45),
             Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.78),
-            spec.engine_r * 0.44, spec.engine_r * 0.08, 20, true,
+            spec.engine_r * 0.44, spec.engine_r * 0.08, 24, true,
             pack_rgba8(116, 120, 128, 255), metal_mat,
         );
         m.add_tube(
@@ -855,25 +921,30 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             spec.engine_r * 0.34, spec.engine_r * 0.14, 14, false,
             pack_rgba8(255, 168, 72, 255), exhaust_mat,
         );
-        m.add_tube(
-            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.22),
-            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.26),
-            spec.engine_r * 0.73, spec.engine_r * 0.73, 24, true,
-            dark_core, metal_mat,
-        );
-        let blade_col = pack_rgba8(68, 74, 84, 255);
+        // 24 Sculpted Wide-Chord Carbon-Titanium Fan Blades reaching snugly (rf=0.748) into the matte acoustic rub-strip!
+        let blade_col = pack_rgba8(48, 54, 64, 255);
+        let blade_tip_col = pack_rgba8(178, 186, 198, 255);
         for b in 0..24 {
             let ang = (b as f64 / 24.0) * std::f64::consts::TAU;
             let (sa, ca) = ang.sin_cos();
-            let p_hub = Vec3::new(eng_x + ca * spec.engine_r * 0.20, eng_y + sa * spec.engine_r * 0.20, eng_z + spec.engine_len * 0.295);
-            let p_tip = Vec3::new(eng_x + ca * spec.engine_r * 0.71, eng_y + sa * spec.engine_r * 0.71, eng_z + spec.engine_len * 0.265);
-            m.add_tube(p_hub, p_tip, spec.engine_r * 0.044, spec.engine_r * 0.068, 5, true, blade_col, metal_mat);
+            let p_hub = Vec3::new(eng_x + ca * spec.engine_r * 0.18, eng_y + sa * spec.engine_r * 0.18, eng_z + spec.engine_len * 0.305);
+            let p_mid = Vec3::new(eng_x + ca * spec.engine_r * 0.56, eng_y + sa * spec.engine_r * 0.56, eng_z + spec.engine_len * 0.285);
+            let p_tip = Vec3::new(eng_x + ca * spec.engine_r * 0.748, eng_y + sa * spec.engine_r * 0.748, eng_z + spec.engine_len * 0.268);
+            m.add_tube(p_hub, p_mid, spec.engine_r * 0.060, spec.engine_r * 0.086, 6, true, blade_col, metal_mat);
+            m.add_tube(p_mid, p_tip, spec.engine_r * 0.086, spec.engine_r * 0.078, 6, true, blade_tip_col, metal_mat);
         }
+        // Dark matte spinner cone + gleaming white spiral hub tip
         m.add_tube(
-            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.25),
-            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.46),
-            spec.engine_r * 0.24, 0.025, 20, true,
-            pack_rgba8(236, 238, 240, 255), pack_mat(MAT_AIRCRAFT, 0.16, 0.25, 0.0),
+            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.24),
+            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.42),
+            spec.engine_r * 0.25, spec.engine_r * 0.085, 24, true,
+            pack_rgba8(32, 36, 42, 255), metal_mat,
+        );
+        m.add_tube(
+            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.41),
+            Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.475),
+            spec.engine_r * 0.09, 0.022, 20, true,
+            pack_rgba8(242, 244, 246, 255), pack_mat(MAT_AIRCRAFT, 0.16, 0.25, 0.0),
         );
 
         // Realistic 1mm-scale ICAO Wingtip Navigation Lights on LEADING EDGE + White Strobe
@@ -916,21 +987,22 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             let fillet = (1.0 - (f / 0.14).min(1.0)).powi(2) * tail_root_ch * 0.14;
             let ch = tail_root_ch * (1.0 - f) + tail_tip_ch * f + fillet;
             let z_te = tail_z0 - f * tail_sweep_dz;
-            let th = ch * 0.115;
+            let th = ch * 0.56; // True ~10.5% NACA 0011 airliner vertical stabilizer thickness (zero paper-thin blade!)
             let v_uv = ((644.0 + (1.0 - f) * 376.0) / 1024.0) as f32;
             let mut rp = Vec::with_capacity(half_af.len());
             let mut ruv = Vec::with_capacity(half_af.len());
             let mut rn = Vec::with_capacity(half_af.len());
             for &(cx, cy) in half_af {
                 let pz = z_te + cx * ch;
-                let px = sgn * cy * th * 1.4;
+                let tip_taper = if f > 0.94 { 1.0 - ((f - 0.94) / 0.06).powi(2) * 0.65 } else { 1.0 };
+                let px = sgn * cy * th * tip_taper;
                 let u_phys = ((pz - tail_z_min) / tail_dz).clamp(0.0, 1.0);
                 let u_local = if is_port { 1.0 - u_phys } else { u_phys };
                 let u_uv = (u_base + u_local * u_span) as f32;
-                let nz = if cx > 0.96 { 0.72 } else if cx < 0.04 { -0.55 } else { (cx - 0.5) * 0.16 };
+                let nz = if cx > 0.96 { 0.80 } else if cx < 0.04 { -0.62 } else { (cx - 0.5) * 0.22 };
                 rp.push(Vec3::new(px, py, pz));
                 ruv.push([u_uv, v_uv]);
-                rn.push(Vec3::new(sgn, 0.04, nz).norm());
+                rn.push(Vec3::new(sgn, if f > 0.96 { 0.35 } else { 0.04 }, nz).norm());
             }
             tg.push(rp);
             tuv.push(ruv);
@@ -1053,23 +1125,45 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         m.add_ellipsoid(Vec3::new(lx, lamp_y, ng_z + 0.305), 0.052, 0.052, 0.025, 8, 6, 0.0, std::f64::consts::PI, pack_rgba8(255, 250, 234, 255), gear_light_mat);
     }
 
-    // Main Landing Gear positioned authentically under wing rear center-box (cleanly aft of engine exhaust with >1.7m air gap!)
+    // Main Landing Gear positioned authentically under wing rear center-box (with recessed wheel wells, hinged bay doors, torque scissors & diagonal drag braces!)
     let mg_x = spec.radius_x * 1.85;
     let mg_z = -spec.length * (if spec.length < 48.0 { 0.042 } else { 0.052 });
     let bogie_rows: &[f64] = if spec.triple_bogie { &[-1.38, 0.0, 1.38] } else if spec.length > 48.0 { &[-0.95, 0.95] } else { &[0.0] };
     for &side in &[-1.0f64, 1.0f64] {
         let mx = side * mg_x;
-        m.add_tube(Vec3::new(mx, tire_r, mg_z), Vec3::new(mx, tire_r + spec.gear_h * 0.36, mg_z), 0.20, 0.20, 16, false, chrome_col, gear_metal_mat);
-        m.add_tube(Vec3::new(mx, tire_r + spec.gear_h * 0.32, mg_z), Vec3::new(mx, wing_root_y + 0.2, mg_z), 0.28, 0.32, 16, false, strut_white, gear_paint_mat);
-        m.add_tube(Vec3::new(mx, tire_r + spec.gear_h * 0.40, mg_z), Vec3::new(mx - side * 1.15, wing_root_y + 0.1, mg_z), 0.11, 0.11, 10, false, strut_white, gear_paint_mat);
-        // Slim satin-painted main landing gear fairing cuff tucked cleanly under wing root box
+        // Dark recessed main landing gear wheel well bay under wing root & belly fairing!
         m.add_oriented_box(
-            Vec3::new(mx + side * 0.30, wing_root_y - spec.gear_h * 0.16, mg_z),
+            Vec3::new(mx * 0.68, wing_root_y + 0.04, mg_z),
             Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0),
-            0.026, 0.26, spec.gear_h * 0.14, door_belly, gear_paint_mat,
+            mg_x * 0.44, 0.95, 0.24, pack_rgba8(14, 16, 20, 255), dark_mat,
+        );
+        // Polished chrome lower oleo piston + satin-painted upper structural strut + lateral side-brace + aft diagonal drag brace!
+        m.add_tube(Vec3::new(mx, tire_r, mg_z), Vec3::new(mx, tire_r + spec.gear_h * 0.36, mg_z), 0.20, 0.20, 18, false, chrome_col, gear_metal_mat);
+        m.add_tube(Vec3::new(mx, tire_r + spec.gear_h * 0.32, mg_z), Vec3::new(mx, wing_root_y + 0.2, mg_z), 0.28, 0.32, 18, false, strut_white, gear_paint_mat);
+        m.add_tube(Vec3::new(mx, tire_r + spec.gear_h * 0.42, mg_z), Vec3::new(mx - side * 1.35, wing_root_y + 0.12, mg_z), 0.115, 0.115, 10, false, strut_white, gear_paint_mat);
+        m.add_tube(Vec3::new(mx, tire_r + spec.gear_h * 0.46, mg_z), Vec3::new(mx - side * 0.35, wing_root_y + 0.14, mg_z - 1.38), 0.095, 0.095, 10, false, strut_white, gear_paint_mat);
+        // Sculpted main gear torque scissors links on aft face of oleo strut!
+        let msc_y = tire_r + spec.gear_h * 0.26;
+        m.add_tube(Vec3::new(mx, msc_y - 0.24, mg_z - 0.22), Vec3::new(mx, msc_y + 0.08, mg_z - 0.56), 0.055, 0.055, 8, true, strut_white, gear_paint_mat);
+        m.add_tube(Vec3::new(mx, msc_y + 0.08, mg_z - 0.56), Vec3::new(mx, msc_y + 0.42, mg_z - 0.22), 0.055, 0.055, 8, true, strut_white, gear_paint_mat);
+        // Outer hinged main-gear strut fairing door & inner fuselage-root gear bay door w/ crimson edge stripe!
+        m.add_oriented_box(
+            Vec3::new(mx + side * 0.32, wing_root_y - spec.gear_h * 0.22, mg_z),
+            Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0),
+            0.028, 0.38, spec.gear_h * 0.22, door_belly, gear_paint_mat,
+        );
+        m.add_oriented_box(
+            Vec3::new(side * (spec.radius_x * 0.92), wing_root_y - spec.gear_h * 0.16, mg_z),
+            Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0),
+            0.026, 0.88, spec.gear_h * 0.20, door_belly, gear_paint_mat,
+        );
+        m.add_oriented_box(
+            Vec3::new(side * (spec.radius_x * 0.92), wing_root_y - spec.gear_h * 0.37, mg_z),
+            Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0),
+            0.028, 0.88, 0.024, safety_red, gear_paint_mat,
         );
         if bogie_rows.len() > 1 {
-            m.add_tube(Vec3::new(mx, tire_r, mg_z + bogie_rows[0]), Vec3::new(mx, tire_r, mg_z + bogie_rows[bogie_rows.len() - 1]), 0.16, 0.16, 10, true, strut_white, gear_paint_mat);
+            m.add_tube(Vec3::new(mx, tire_r, mg_z + bogie_rows[0]), Vec3::new(mx, tire_r, mg_z + bogie_rows[bogie_rows.len() - 1]), 0.16, 0.16, 12, true, strut_white, gear_paint_mat);
         }
         for &bz in bogie_rows {
             m.add_tube(Vec3::new(mx - 0.56, tire_r, mg_z + bz), Vec3::new(mx + 0.56, tire_r, mg_z + bz), 0.12, 0.12, 10, true, chrome_col, gear_metal_mat);
@@ -1278,12 +1372,12 @@ impl TrafficSim {
             (285.0, -94.0, 0, LIVERY_SINGAPORE),
             (374.0, -94.0, 0, LIVERY_KOREAN),
             (463.0, -94.0, 1, LIVERY_CATHAY),
-            (552.0, -94.0, 14, LIVERY_VIETJET),
+            (552.0, -82.5, 14, LIVERY_VIETJET),
             (641.0, -94.0, 0, LIVERY_ANA),
             (730.0, -94.0, 1, LIVERY_VIETNAM),
-            (820.0, -94.0, 3, LIVERY_PEACH),
-            // South Wing International & Domestic Gates (u = -145..-685, v = -94)
-            (-145.0, -94.0, 14, LIVERY_VIETJET),
+            (820.0, -85.5, 3, LIVERY_PEACH),
+            // South Wing International & Domestic Gates (u = -145..-685)
+            (-145.0, -82.5, 14, LIVERY_VIETJET),
             (-234.0, -94.0, 0, LIVERY_SINGAPORE),
             (-323.0, -94.0, 1, LIVERY_CATHAY),
             (-412.0, -94.0, 0, LIVERY_KOREAN),
@@ -1303,8 +1397,9 @@ impl TrafficSim {
                 // Main gates (-42, +134, +210): parked neatly starboard-side inside red stand envelope (v=-106.2, front bumper -103.0m, >17m clear of GSE road!)
                 parked_gse.push((Vec3::from_uvy(u + 9.2, v + 27.8, apron_y), yaw_t1_in + 0.08));
             } else {
-                // North/South wing gates (v=-94): neatly beside wing-gate aircraft noses
-                parked_gse.push((Vec3::from_uvy(u + 9.5, v + 24.0, apron_y), yaw_t1_in + 0.14));
+                // North/South wing gates: neatly beside wing-gate aircraft noses (narrowbodies closer to wing!)
+                let gse_dv = if model_id == 14 || model_id == 3 { 16.5 } else { 24.0 };
+                parked_gse.push((Vec3::from_uvy(u + 9.5, v + gse_dv, apron_y), yaw_t1_in + 0.14));
             }
         }
 
