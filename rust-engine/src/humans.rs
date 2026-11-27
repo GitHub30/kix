@@ -105,19 +105,23 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
             (1.57, 0.056, 0.058, spec.skin),
         ]
     } else {
+        let belt_col = pack_rgba8(22, 24, 28, 255);
         &[
             (0.84, 0.164, 0.104, spec.pants),
-            (0.92, 0.168, 0.108, spec.coat),
-            (1.04, 0.150, 0.098, spec.coat),
-            (1.18, 0.178, 0.114, spec.coat),
+            (0.90, 0.166, 0.106, spec.pants),
+            (0.906, 0.172, 0.111, belt_col), // Crisp black leather uniform belt (zero waist color bleed!)
+            (0.944, 0.172, 0.111, belt_col),
+            (0.950, 0.162, 0.104, spec.coat),
+            (1.06, 0.156, 0.100, spec.coat),
+            (1.19, 0.180, 0.116, spec.coat),
             (1.32, 0.210, 0.122, spec.coat),
             (1.42, 0.226, 0.112, spec.coat),
-            (1.47, 0.134, 0.086, spec.shirt),
+            (1.47, 0.134, 0.086, if spec.has_cap { spec.coat } else { spec.shirt }),
             (1.50, 0.060, 0.060, spec.skin),
             (1.57, 0.055, 0.057, spec.skin),
         ]
     };
-    let n_rad = 18usize;
+    let n_rad = 24usize;
     let mut t_rings: Vec<Vec<Vec3>> = Vec::with_capacity(torso_stations.len());
     let mut t_cols: Vec<u32> = Vec::with_capacity(torso_stations.len());
     for &(y, rx, rz, col) in torso_stations {
@@ -137,39 +141,59 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
     // Front V-neck shirt / zipper placket detail on torso front
     if spec.is_marshaller {
         // Vertical shoulder reflective suspenders & center front dark zipper strip
-        m.add_tube(Vec3::new(0.0, 0.93 * s, 0.110 * s), Vec3::new(0.0, 1.44 * s, 0.116 * s), 0.012 * s, 0.012 * s, 6, true, vest_trim, mat_torso);
+        m.add_tube(Vec3::new(0.0, 0.93 * s, 0.110 * s), Vec3::new(0.0, 1.44 * s, 0.116 * s), 0.012 * s, 0.012 * s, 8, true, vest_trim, mat_torso);
         for &sx in &[-1.0, 1.0] {
-            m.add_tube(Vec3::new(sx * 0.088 * s, 1.24 * s, 0.122 * s), Vec3::new(sx * 0.110 * s, 1.44 * s, 0.085 * s), 0.018 * s, 0.018 * s, 6, true, refl_band, human_mat(0.20, 0.80, PART_TORSO));
+            m.add_tube(Vec3::new(sx * 0.088 * s, 1.24 * s, 0.122 * s), Vec3::new(sx * 0.110 * s, 1.44 * s, 0.085 * s), 0.018 * s, 0.018 * s, 8, true, refl_band, human_mat(0.20, 0.80, PART_TORSO));
         }
     } else {
-        // Subtle shirt V-collar & tie/lapel on front of chest
-        m.add_tube(Vec3::new(0.0, 1.22 * s, 0.122 * s), Vec3::new(0.0, 1.46 * s, 0.095 * s), 0.022 * s, 0.036 * s, 6, true, spec.shirt, mat_torso);
+        // Crisp uniform necktie + gold tie-bar + gold belt buckle + Captain 4-bar gold shoulder epaulets!
+        m.add_tube(Vec3::new(0.0, 1.06 * s, 0.116 * s), Vec3::new(0.0, 1.46 * s, 0.095 * s), 0.022 * s, 0.032 * s, 8, true, spec.shirt, mat_torso);
+        if spec.has_cap {
+            let gold = pack_rgba8(224, 184, 52, 255);
+            let gold_mat = human_mat(0.22, 0.86, PART_TORSO);
+            let ux = Vec3::new(1.0, 0.0, 0.0);
+            let uy = Vec3::new(0.0, 1.0, 0.0);
+            let uz = Vec3::new(0.0, 0.0, 1.0);
+            // Brushed gold belt buckle + tie clip + pilot wings badge!
+            m.add_oriented_box(Vec3::new(0.0, 0.925 * s, 0.118 * s), ux, uz, uy, 0.026 * s, 0.012 * s, 0.020 * s, gold, gold_mat);
+            m.add_oriented_box(Vec3::new(0.0, 1.24 * s, 0.126 * s), ux, uz, uy, 0.020 * s, 0.008 * s, 0.006 * s, gold, gold_mat);
+            m.add_oriented_box(Vec3::new(0.085 * s, 1.32 * s, 0.118 * s), ux, uz, uy, 0.034 * s, 0.008 * s, 0.010 * s, gold, gold_mat);
+            for &sx in &[-1.0, 1.0] {
+                m.add_tube(Vec3::new(sx * 0.122 * s, 1.448 * s, 0.0), Vec3::new(sx * 0.218 * s, 1.424 * s, 0.0), 0.020 * s, 0.018 * s, 8, true, pack_rgba8(20, 28, 48, 255), mat_torso);
+                m.add_tube(Vec3::new(sx * 0.130 * s, 1.454 * s, 0.0), Vec3::new(sx * 0.212 * s, 1.430 * s, 0.0), 0.014 * s, 0.012 * s, 8, true, gold, gold_mat);
+            }
+        }
     }
 
     // --- 2. Sculpted Organic Head, Jaw, Nose, Eyes, Eyebrows, Mouth, Ears & Headgear ---
     let head_c = Vec3::new(0.0, 1.662 * s, 0.008 * s);
-    // Smooth cranium + tapered chin/jaw loft
-    m.add_ellipsoid(head_c, 0.086 * s, 0.106 * s, 0.100 * s, 18, 12, 0.0, std::f64::consts::PI, spec.skin, mat_skin);
-    m.add_ellipsoid(Vec3::new(0.0, 1.596 * s, 0.032 * s), 0.062 * s, 0.056 * s, 0.072 * s, 12, 8, 0.0, std::f64::consts::PI, spec.skin, mat_skin);
+    // Smooth high-poly cranium + tapered chin/jaw loft
+    m.add_ellipsoid(head_c, 0.086 * s, 0.106 * s, 0.100 * s, 24, 16, 0.0, std::f64::consts::PI, spec.skin, mat_skin);
+    m.add_ellipsoid(Vec3::new(0.0, 1.596 * s, 0.032 * s), 0.062 * s, 0.056 * s, 0.072 * s, 16, 10, 0.0, std::f64::consts::PI, spec.skin, mat_skin);
     // Sculpted nose bridge & tip
     m.add_ellipsoid(Vec3::new(0.0, 1.646 * s, 0.105 * s), 0.014 * s, 0.024 * s, 0.020 * s, 8, 6, 0.0, std::f64::consts::PI, spec.skin, mat_skin);
-    // Sculpted facial features: dark expressive eyes, eyebrows, subtle mouth, and ears!
+    // Sculpted facial features: dark expressive eyes, eyebrows, subtle mouth, aviator sunglasses (Captain), and ears!
     let eye_col = pack_rgba8(24, 22, 24, 255);
     let brow_col = spec.hair;
     let mouth_col = pack_rgba8(176, 114, 102, 255);
     for &sx in &[-1.0, 1.0] {
-        // Eyes
-        m.add_ellipsoid(Vec3::new(sx * 0.030 * s, 1.666 * s, 0.096 * s), 0.011 * s, 0.007 * s, 0.008 * s, 8, 6, 0.0, std::f64::consts::PI, eye_col, mat_eye);
-        // Eyebrows
+        if spec.has_cap {
+            // Sleek dark aviator sunglasses lenses + gold bridge!
+            m.add_ellipsoid(Vec3::new(sx * 0.032 * s, 1.662 * s, 0.100 * s), 0.024 * s, 0.016 * s, 0.009 * s, 10, 6, 0.0, std::f64::consts::PI, pack_rgba8(14, 20, 28, 255), human_mat(0.06, 0.65, PART_TORSO));
+        } else {
+            m.add_ellipsoid(Vec3::new(sx * 0.030 * s, 1.666 * s, 0.096 * s), 0.011 * s, 0.007 * s, 0.008 * s, 8, 6, 0.0, std::f64::consts::PI, eye_col, mat_eye);
+        }
         m.add_tube(
             Vec3::new(sx * 0.014 * s, 1.682 * s, 0.096 * s),
             Vec3::new(sx * 0.048 * s, 1.680 * s, 0.088 * s),
             0.005 * s, 0.004 * s, 5, true, brow_col, mat_hair,
         );
-        // Ears (for non-headset figures)
         if !spec.is_marshaller {
             m.add_ellipsoid(Vec3::new(sx * 0.086 * s, 1.652 * s, 0.002 * s), 0.014 * s, 0.028 * s, 0.018 * s, 6, 5, 0.0, std::f64::consts::PI, spec.skin, mat_skin);
         }
+    }
+    if spec.has_cap {
+        m.add_tube(Vec3::new(-0.012 * s, 1.668 * s, 0.104 * s), Vec3::new(0.012 * s, 1.668 * s, 0.104 * s), 0.003 * s, 0.003 * s, 5, true, pack_rgba8(220, 184, 58, 255), human_mat(0.20, 0.85, PART_TORSO));
     }
     // Mouth line
     m.add_tube(
@@ -184,16 +208,13 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
         let helmet = pack_rgba8(242, 245, 248, 255);
         let helmet_mat = human_mat(0.24, 0.14, PART_TORSO);
         m.add_ellipsoid(Vec3::new(0.0, 1.694 * s, 0.006 * s), 0.102 * s, 0.094 * s, 0.114 * s, 16, 10, 0.0, std::f64::consts::PI * 0.56, helmet, helmet_mat);
-        // Sculpted helmet visor brim
         m.add_ellipsoid(Vec3::new(0.0, 1.700 * s, 0.098 * s), 0.084 * s, 0.014 * s, 0.044 * s, 10, 5, 0.0, std::f64::consts::PI, helmet, helmet_mat);
-        // Noise-cancelling aviation earmuffs cleanly seated against ears + dark spring-steel headband arching over helmet!
         let muff_col = pack_rgba8(212, 34, 30, 255);
         let pad_col = pack_rgba8(28, 30, 34, 255);
         for &sx in &[-1.0, 1.0] {
             m.add_ellipsoid(Vec3::new(sx * 0.088 * s, 1.652 * s, 0.004 * s), 0.018 * s, 0.040 * s, 0.036 * s, 8, 6, 0.0, std::f64::consts::PI, pad_col, mat_torso);
             m.add_ellipsoid(Vec3::new(sx * 0.102 * s, 1.652 * s, 0.004 * s), 0.022 * s, 0.038 * s, 0.034 * s, 10, 8, 0.0, std::f64::consts::PI, muff_col, human_mat(0.32, 0.12, PART_TORSO));
         }
-        // Curved over-head headset band connecting both earmuffs smoothly
         let mut prev_hb = Vec3::new(-0.102 * s, 1.665 * s, 0.004 * s);
         for step in 1..=8 {
             let f = step as f64 / 8.0;
@@ -205,7 +226,8 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
     } else if spec.has_cap {
         let navy = pack_rgba8(22, 32, 58, 255);
         let gold = pack_rgba8(218, 180, 54, 255);
-        m.add_ellipsoid(Vec3::new(0.0, 1.685 * s, -0.006 * s), 0.094 * s, 0.082 * s, 0.104 * s, 14, 7, 0.0, std::f64::consts::PI * 0.58, spec.hair, mat_hair);
+        // Natural cropped hair covering sides & back of head cleanly beneath the Captain's cap!
+        m.add_ellipsoid(Vec3::new(0.0, 1.648 * s, -0.022 * s), 0.090 * s, 0.092 * s, 0.096 * s, 16, 10, 0.0, std::f64::consts::PI * 0.72, spec.hair, mat_hair);
         m.add_tube(Vec3::new(0.0, 1.71 * s, 0.0), Vec3::new(0.0, 1.77 * s, 0.0), 0.092 * s, 0.108 * s, 16, true, navy, human_mat(0.55, 0.05, PART_TORSO));
         m.add_tube(Vec3::new(0.0, 1.71 * s, 0.0), Vec3::new(0.0, 1.725 * s, 0.0), 0.096 * s, 0.096 * s, 16, false, gold, human_mat(0.25, 0.85, PART_TORSO));
         m.add_ellipsoid(Vec3::new(0.0, 1.712 * s, 0.098 * s), 0.076 * s, 0.012 * s, 0.052 * s, 10, 5, 0.0, std::f64::consts::PI, pack_rgba8(20, 22, 26, 255), human_mat(0.18, 0.15, PART_TORSO));
@@ -216,14 +238,13 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
     // --- 3. Sculpted Articulated Legs (Hip -> Thigh -> Knee -> Calf -> Ankle -> Shaped Boots/Shoes!) ---
     for &(sx, leg_mat) in &[(-1.0f64, mat_l_leg), (1.0f64, mat_r_leg)] {
         let hx = sx * 0.102 * s;
-        let stance_x = if spec.is_marshaller { sx * 0.135 * s } else { hx * 0.96 };
+        let stance_x = if spec.is_marshaller { sx * 0.135 * s } else if spec.has_cap { sx * 0.114 * s } else { hx * 0.96 };
         let knee_p = Vec3::new((hx + stance_x) * 0.5, 0.48 * s, 0.012 * s);
         let ankle_p = Vec3::new(stance_x, 0.09 * s, -0.008 * s);
         m.add_ellipsoid(Vec3::new(hx, 0.86 * s, 0.0), 0.078 * s, 0.076 * s, 0.078 * s, 10, 8, 0.0, std::f64::consts::PI, spec.pants, leg_mat);
         m.add_tube(Vec3::new(hx, 0.86 * s, 0.0), knee_p, 0.078 * s, 0.060 * s, 12, true, spec.pants, leg_mat);
         m.add_ellipsoid(knee_p, 0.059 * s, 0.058 * s, 0.060 * s, 10, 8, 0.0, std::f64::consts::PI, spec.pants, leg_mat);
         m.add_tube(knee_p, ankle_p, 0.058 * s, 0.046 * s, 12, true, spec.pants, leg_mat);
-        // Sculpted boot ankle cuff + contoured shoe/work-boot resting cleanly on Y = 0.000m!
         m.add_tube(Vec3::new(stance_x, 0.04 * s, -0.008 * s), Vec3::new(stance_x, 0.11 * s, -0.006 * s), 0.048 * s, 0.047 * s, 10, true, spec.shoes, leg_mat);
         m.add_ellipsoid(Vec3::new(stance_x, 0.046 * s, 0.046 * s), 0.050 * s, 0.046 * s, 0.128 * s, 12, 8, 0.0, std::f64::consts::PI, spec.shoes, leg_mat);
     }
@@ -233,35 +254,32 @@ pub fn build_human_mesh(spec: &HumanSpec) -> MeshBuilder {
     let handle_col = pack_rgba8(24, 26, 30, 255);
     let wand_glow_col = pack_rgba8(255, 76, 18, 255);
     for &(sx, arm_mat, wand_mat) in &[(-1.0f64, mat_l_arm, mat_l_wand), (1.0f64, mat_r_arm, mat_r_wand)] {
-        let sh = Vec3::new(sx * 0.220 * s, 1.39 * s, 0.0);
+        let sh = Vec3::new(sx * 0.224 * s, 1.39 * s, 0.0);
         m.add_ellipsoid(sh, 0.062 * s, 0.062 * s, 0.062 * s, 10, 8, 0.0, std::f64::consts::PI, spec.coat, arm_mat);
 
         if spec.is_marshaller {
-            // Natural athletic ramp marshaller pose: arms raised with smooth elbow joint & gloved grip!
-            let elbow = Vec3::new(sx * 0.43 * s, 1.46 * s, 0.07 * s);
-            let wrist = Vec3::new(sx * 0.37 * s, 1.76 * s, 0.15 * s);
-            // Sleeves: navy utility shirt sleeves emerging cleanly below reflective vest shoulder!
+            // Natural athletic ramp marshaller pose with Z-separated glowing wands (NEVER clip in an X!)
+            let elbow = Vec3::new(sx * 0.44 * s, 1.46 * s, 0.07 * s);
+            let wrist = Vec3::new(sx * 0.40 * s, 1.76 * s, (0.15 + sx * 0.045) * s);
             m.add_tube(sh, elbow, 0.054 * s, 0.046 * s, 12, true, spec.coat, arm_mat);
             m.add_ellipsoid(elbow, 0.046 * s, 0.046 * s, 0.046 * s, 10, 8, 0.0, std::f64::consts::PI, spec.shirt, arm_mat);
             m.add_tube(elbow, wrist, 0.044 * s, 0.036 * s, 12, true, spec.shirt, arm_mat);
-            // Sculpted gloved fist firmly gripping the baton handle
             m.add_ellipsoid(wrist, 0.040 * s, 0.044 * s, 0.038 * s, 10, 8, 0.0, std::f64::consts::PI, glove_col, arm_mat);
-            // Black battery handle emerging from bottom/top of hand (animated with exact same arm_mat!)
-            let wand_dir = Vec3::new(-sx * 0.36, 0.92, 0.14).norm();
+            let wand_dir = Vec3::new(-sx * 0.16, 0.97, 0.14 + sx * 0.08).norm();
             let handle_bot = wrist.sub(wand_dir.scale(0.06 * s));
             let handle_top = wrist.add(wand_dir.scale(0.09 * s));
             let wand_tip = wrist.add(wand_dir.scale(0.42 * s));
             m.add_tube(handle_bot, handle_top, 0.022 * s, 0.024 * s, 10, true, handle_col, arm_mat);
-            // Glowing translucent LED baton wand (uses PART_L_WAND/PART_R_WAND = 13/14 so GPU rotates it 100% locked to the hand!)
             m.add_tube(handle_top, wand_tip, 0.023 * s, 0.019 * s, 10, true, wand_glow_col, wand_mat);
             m.add_ellipsoid(wand_tip, 0.019 * s, 0.019 * s, 0.019 * s, 8, 6, 0.0, std::f64::consts::PI, wand_glow_col, wand_mat);
         } else {
-            let elbow = Vec3::new(sx * 0.244 * s, 1.11 * s, -0.012 * s);
-            let wrist = Vec3::new(sx * 0.234 * s, 0.84 * s, 0.044 * s);
-            m.add_tube(sh, elbow, 0.054 * s, 0.044 * s, 12, true, spec.coat, arm_mat);
-            m.add_ellipsoid(elbow, 0.044 * s, 0.044 * s, 0.044 * s, 8, 6, 0.0, std::f64::consts::PI, spec.coat, arm_mat);
-            m.add_tube(elbow, wrist, 0.042 * s, 0.033 * s, 12, true, spec.coat, arm_mat);
-            m.add_ellipsoid(Vec3::new(sx * 0.232 * s, 0.79 * s, 0.052 * s), 0.032 * s, 0.054 * s, 0.038 * s, 10, 8, 0.0, std::f64::consts::PI, spec.skin, arm_mat);
+            // Natural slightly bent athletic elbow & hand stance (not rigid vertical pipes!)
+            let elbow = Vec3::new(sx * 0.278 * s, 1.12 * s, -0.022 * s);
+            let wrist = Vec3::new(sx * 0.258 * s, 0.86 * s, 0.068 * s);
+            m.add_tube(sh, elbow, 0.055 * s, 0.044 * s, 12, true, spec.coat, arm_mat);
+            m.add_ellipsoid(elbow, 0.044 * s, 0.044 * s, 0.044 * s, 10, 8, 0.0, std::f64::consts::PI, spec.coat, arm_mat);
+            m.add_tube(elbow, wrist, 0.042 * s, 0.034 * s, 12, true, spec.coat, arm_mat);
+            m.add_ellipsoid(Vec3::new(sx * 0.254 * s, 0.81 * s, 0.080 * s), 0.030 * s, 0.052 * s, 0.036 * s, 10, 8, 0.0, std::f64::consts::PI, spec.skin, arm_mat);
         }
     }
 
@@ -321,14 +339,14 @@ pub fn build_human_traveler() -> MeshBuilder {
 
 pub fn build_human_pilot() -> MeshBuilder {
     build_human_mesh(&HumanSpec {
-        height: 1.78,
+        height: 1.79,
         skin: pack_rgba8(228, 188, 158, 255),
-        hair: pack_rgba8(36, 30, 26, 255),
-        coat: pack_rgba8(232, 236, 242, 255), // Crisp white airline pilot shirt / light travel coat!
-        shirt: pack_rgba8(248, 248, 250, 255),
-        pants: pack_rgba8(42, 56, 82, 255),   // Navy uniform slacks
-        shoes: pack_rgba8(28, 28, 34, 255),
-        has_luggage: true,
+        hair: pack_rgba8(34, 28, 24, 255),
+        coat: pack_rgba8(244, 246, 250, 255), // Crisp white airline captain uniform shirt w/ gold epaulets!
+        shirt: pack_rgba8(22, 34, 58, 255),   // Dark navy captain necktie!
+        pants: pack_rgba8(28, 38, 62, 255),   // Tailored dark navy uniform slacks
+        shoes: pack_rgba8(22, 22, 26, 255),   // Polished black leather dress shoes
+        has_luggage: false,
         has_backpack: false,
         has_cap: true,
         is_marshaller: false,
@@ -449,7 +467,7 @@ impl HumanSim {
         // Aircraft nose tips are at v = v_spot + 31.4m; marshaller stands cleanly 4.5m ahead on open concrete!
         let gate_u_v: &[(f64, f64)] = &[
             (285.0, -56.0), (374.0, -56.0), (463.0, -56.0), (552.0, -56.0), (641.0, -56.0), (730.0, -56.0),
-            (-42.0, -94.0), (52.5, -98.0), (134.0, -94.0), (210.0, -94.0),
+            (-42.0, -99.5), (41.0, -102.5), (134.0, -99.5), (210.0, -96.5),
             (-145.0, -56.0), (-234.0, -56.0), (-323.0, -56.0), (-412.0, -56.0), (-501.0, -56.0),
         ];
         for (gi, &(u, v)) in gate_u_v.iter().enumerate() {

@@ -103,6 +103,8 @@ class KixApp {
     this.renderer = null;
     this.mobile = null;
     this.flight = null;
+    this.gta = null;
+    this.audio = null;
     this.playerPlane = null;
 
     this._registerServiceWorker();
@@ -153,21 +155,71 @@ class KixApp {
     }
     if (this.hourOfDay !== 11.2) this._updateTimeDisplay();
 
-    const btnPilot = document.getElementById('btn-pilot-mode');
-    this.btnPilot = btnPilot;
-    if (btnPilot) {
-      btnPilot.addEventListener('click', () => this.togglePilotMode());
+    this.btnGta = document.getElementById('btn-gta-mode');
+    if (this.btnGta) {
+      this.btnGta.addEventListener('click', () => this.toggleGtaFootMode());
+    }
+    this.btnPilot = document.getElementById('btn-pilot-mode');
+    if (this.btnPilot) {
+      this.btnPilot.addEventListener('click', () => this.togglePilotMode());
+    }
+    this.btnAudio = document.getElementById('btn-audio-mute');
+    if (this.btnAudio) {
+      this.btnAudio.addEventListener('click', async () => {
+        const au = await this._ensureAudio();
+        const muted = au.toggleMute();
+        this.btnAudio.setAttribute('aria-pressed', String(muted));
+      });
     }
 
     const bindClick = (id, fn) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('click', fn);
     };
+    const bindHold = (id, onDown, onUp) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const start = (e) => { e.preventDefault(); onDown(); };
+      const stop = () => onUp();
+      el.addEventListener('touchstart', start, { passive: false });
+      el.addEventListener('touchend', stop, { passive: true });
+      el.addEventListener('touchcancel', stop, { passive: true });
+      el.addEventListener('mousedown', start);
+      window.addEventListener('mouseup', stop);
+    };
+
     bindClick('btn-fh-rwy', () => this.flight?.spawnRunway06R());
     bindClick('btn-fh-air', () => this.flight?.spawnAirborne());
     bindClick('btn-fh-gear', () => this.flight?.toggleGear());
     bindClick('btn-fh-cam', () => this.flight?.cycleCamera());
-    bindClick('btn-fh-exit', () => this.exitPilotMode());
+    bindClick('btn-fh-exit', () => this.stepOutOfAircraft());
+
+    // GTA6 On-Foot & Car UI buttons
+    bindClick('btn-gta-interact', () => this.interactGta());
+    bindClick('btn-gta-suv', () => this.enterGtaCar(0));
+    bindClick('btn-gta-coupe', () => this.enterGtaCar(1));
+    bindClick('btn-gta-bus', () => this.enterGtaCar(2));
+    bindClick('btn-gta-tug', () => this.enterGtaCar(3));
+    bindClick('btn-gta-foot-cam', () => this.gta?.cycleCamera());
+    bindClick('btn-gta-foot-exit', () => this.exitAllGtaModes());
+    bindClick('btn-car-next', () => {
+      if (this.gta && this.gta.mode === 'car') {
+        this.enterGtaCar((this.gta.activeCarIdx + 1) % this.gta.cars.length);
+      }
+    });
+    bindClick('btn-car-horn', () => this.audio?.playHorn());
+    bindClick('btn-car-cam', () => this.gta?.cycleCamera());
+    bindClick('btn-car-exit', () => this.interactGta());
+
+    bindHold('btn-gta-gas', () => { if (this.gta) this.gta.mobileGas = 1; }, () => { if (this.gta) this.gta.mobileGas = 0; });
+    bindHold('btn-gta-brake', () => { if (this.gta) this.gta.mobileBrake = 1; }, () => { if (this.gta) this.gta.mobileBrake = 0; });
+    bindClick('btn-gta-mob-sprint', () => {
+      if (!this.gta) return;
+      this.gta.mobileSprint = !this.gta.mobileSprint;
+      const b = document.getElementById('btn-gta-mob-sprint');
+      if (b) { b.classList.toggle('active', this.gta.mobileSprint); b.setAttribute('aria-pressed', String(this.gta.mobileSprint)); }
+    });
+    bindClick('btn-gta-mob-jump', () => { if (this.gta) this.gta.mobileJumpReq = true; });
 
     const btnFs = document.getElementById('btn-fullscreen');
     if (btnFs) {
@@ -194,12 +246,126 @@ class KixApp {
     this.elPerf = document.getElementById('hud-perf');
   }
 
+  async _ensureAudio() {
+    if (!this.audio) {
+      const { KixAudioEngine } = await import('./audio.js');
+      this.audio = new KixAudioEngine();
+    }
+    this.audio.unlock();
+    return this.audio;
+  }
+
+  async _ensureGta() {
+    if (!this.gta) {
+      const { GtaWorldController } = await import('./gta_world.js');
+      this.gta = new GtaWorldController();
+    }
+    return this.gta;
+  }
+
   async _ensureFlight() {
     if (!this.flight) {
       const { FlightController } = await import('./flight.js');
       this.flight = new FlightController();
+      this.flight.onGearToggle = (retracting) => this.audio?.playGearToggle(retracting);
     }
     return this.flight;
+  }
+
+  _syncTopActionButtons() {
+    const inFlight = Boolean(this.flight?.active);
+    const inGta = Boolean(this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car'));
+    if (this.btnPilot) {
+      this.btnPilot.setAttribute('aria-pressed', String(inFlight));
+      const lbl = this.btnPilot.querySelector('.btn-lbl');
+      if (lbl) lbl.textContent = inFlight ? '降機' : '操縦';
+    }
+    if (this.btnGta) {
+      this.btnGta.setAttribute('aria-pressed', String(inGta));
+      const lbl = this.btnGta.querySelector('.btn-lbl');
+      if (lbl) lbl.textContent = inGta ? '終了' : 'GTA探索';
+    }
+  }
+
+  async toggleGtaFootMode() {
+    if (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car')) {
+      this.exitAllGtaModes();
+      return;
+    }
+    if (this.flight?.active) {
+      await this.stepOutOfAircraft();
+      return;
+    }
+    if (!this.captureMode) this._ensureAudio();
+    const gta = await this._ensureGta();
+    gta.enterFoot(true);
+    this._syncTopActionButtons();
+  }
+
+  async enterGtaCar(carIdx) {
+    if (!this.captureMode) this._ensureAudio();
+    if (this.flight?.active) this.exitPilotMode();
+    const gta = await this._ensureGta();
+    gta.enterCar(carIdx);
+    this._syncTopActionButtons();
+  }
+
+  async interactGta() {
+    if (!this.captureMode) this._ensureAudio();
+    if (this.flight?.active) {
+      await this.stepOutOfAircraft();
+      return;
+    }
+    const gta = await this._ensureGta();
+    if (gta.mode === 'car') {
+      gta.exitCarToFoot();
+      this._syncTopActionButtons();
+      return;
+    }
+    if (gta.mode === 'foot' && gta.nearTarget) {
+      const t = gta.nearTarget;
+      if (t.type === 'car') {
+        gta.enterCar(t.carIdx);
+        this._syncTopActionButtons();
+      } else if (t.type === 'parked_plane') {
+        const fl = await this._ensureFlight();
+        gta.hiddenParkedPlaneIdx = t.plane.parkedIdx;
+        gta.parkedPlayerPlane = null;
+        this.worker?.postMessage({ type: 'hide', parkedPlaneIdx: t.plane.parkedIdx, gseIdx: -1 });
+        gta.mode = 'aircraft';
+        gta._syncBodyClasses();
+        fl.enterAtPose(t.plane.airlineId, t.plane.x, t.plane.y, t.plane.z, t.plane.yaw);
+        this.audio?.playBoardChime();
+        this._syncTopActionButtons();
+      } else if (t.type === 'player_plane') {
+        const fl = await this._ensureFlight();
+        const p = t.plane;
+        gta.parkedPlayerPlane = null;
+        gta.mode = 'aircraft';
+        gta._syncBodyClasses();
+        fl.enterAtPose(p.airlineId, p.x, p.y, p.z, p.yaw);
+        this.audio?.playBoardChime();
+        this._syncTopActionButtons();
+      }
+    }
+  }
+
+  async stepOutOfAircraft() {
+    if (!this.flight?.active) return;
+    const fl = this.flight;
+    const gta = await this._ensureGta();
+    gta.exitAircraftToFoot(fl);
+    fl.exit();
+    this.playerPlane = null;
+    this.cam.roll = 0;
+    this._syncTopActionButtons();
+  }
+
+  exitAllGtaModes() {
+    if (this.flight?.active) this.exitPilotMode();
+    if (this.gta) this.gta.exitToFreeCam();
+    this.cam.roll = 0;
+    this._syncTopActionButtons();
   }
 
   async togglePilotMode(airlineIdx = null, airborne = false) {
@@ -207,12 +373,15 @@ class KixApp {
       this.exitPilotMode();
       return;
     }
+    if (!this.captureMode) this._ensureAudio();
+    if (this.gta) {
+      this.gta.mode = 'aircraft';
+      this.gta._syncBodyClasses();
+    }
     const fl = await this._ensureFlight();
     fl.enter(airlineIdx, airborne);
-    if (this.btnPilot) {
-      this.btnPilot.setAttribute('aria-pressed', 'true');
-      this.btnPilot.textContent = '✈ 降機';
-    }
+    this.audio?.playBoardChime();
+    this._syncTopActionButtons();
   }
 
   exitPilotMode() {
@@ -220,14 +389,14 @@ class KixApp {
     this.flight.exit();
     this.playerPlane = null;
     this.cam.roll = 0;
-    if (this.btnPilot) {
-      this.btnPilot.setAttribute('aria-pressed', 'false');
-      this.btnPilot.textContent = '✈ 操縦';
+    if (this.gta && this.gta.mode === 'aircraft') {
+      this.gta.exitToFreeCam();
     }
+    this._syncTopActionButtons();
   }
 
   selectPreset(idx, instant = false) {
-    if (this.flight?.active) this.exitPilotMode();
+    if (this.flight?.active || (this.gta && this.gta.mode !== 'free')) this.exitAllGtaModes();
     const p = PRESETS[idx];
     if (!p) return;
     this.activePreset = idx;
@@ -271,9 +440,17 @@ class KixApp {
   _bindInputs() {
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+      if (this.audio) this.audio.unlock();
       this.keys.add(e.code);
       if (e.code === 'KeyV') {
         this.togglePilotMode();
+      } else if (e.code === 'KeyF') {
+        if (this.flight?.active || (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car'))) {
+          this.interactGta();
+        } else {
+          if (document.fullscreenElement) document.exitFullscreen?.();
+          else this.mobile?.requestFullscreenLandscape();
+        }
       } else if (this.flight?.active) {
         if (e.code === 'KeyG') this.flight.toggleGear();
         else if (e.code === 'KeyC') this.flight.cycleCamera();
@@ -281,11 +458,13 @@ class KixApp {
         else if (e.code === 'KeyT') this.flight.spawnAirborne();
         else if (e.code === 'Escape') this.exitPilotMode();
         if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'Space') e.preventDefault();
+      } else if (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car')) {
+        if (e.code === 'KeyC') this.gta.cycleCamera();
+        else if (e.code === 'KeyH' && this.gta.mode === 'car') this.audio?.playHorn();
+        else if (e.code === 'Escape') this.exitAllGtaModes();
+        if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'Space') e.preventDefault();
       } else if (e.code >= 'Digit1' && e.code <= 'Digit8') {
         this.selectPreset(parseInt(e.code.slice(5), 10) - 1);
-      } else if (e.code === 'KeyF') {
-        if (document.fullscreenElement) document.exitFullscreen?.();
-        else this.mobile?.requestFullscreenLandscape();
       } else if (e.code === 'KeyP') {
         this.simPaused = !this.simPaused;
       }
@@ -293,6 +472,7 @@ class KixApp {
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
 
     this.canvas.addEventListener('mousedown', (e) => {
+      if (this.audio) this.audio.unlock();
       if (e.button !== 0) return;
       this.dragging = true;
       this.camTarget = null;
@@ -305,6 +485,8 @@ class KixApp {
       this.lastMouse = { x: e.clientX, y: e.clientY };
       if (this.flight?.active) {
         this.flight.addOrbitDelta(dx, dy);
+      } else if (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car')) {
+        this.gta.addOrbitDelta(dx, dy);
       } else {
         this.cam.yaw += dx * 0.0038;
         this.cam.pitch = Math.max(-1.52, Math.min(1.52, this.cam.pitch - dy * 0.0038));
@@ -319,6 +501,7 @@ class KixApp {
         this.flight.throttle = Math.max(0, Math.min(1, this.flight.throttle + delta));
         return;
       }
+      if (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car')) return;
       this.camTarget = null;
       const scale = e.deltaY < 0 ? 1.18 : 0.85;
       this.moveSpeed = Math.max(2.0, Math.min(1800.0, this.moveSpeed * scale));
@@ -393,6 +576,13 @@ class KixApp {
     await this._bootEngine();
   }
 
+  _getExtraEntities() {
+    if (this.gta) {
+      return this.gta.getExtraEntities(this.playerPlane);
+    }
+    return this.playerPlane ? [this.playerPlane] : [];
+  }
+
   async _syncStepAndRender() {
     await new Promise((resolve) => {
       this.simResolver = resolve;
@@ -404,7 +594,7 @@ class KixApp {
         camZ: this.cam.z,
       });
     });
-    this.renderer.render(this.cam, this.simTime, this.hourOfDay, this.playerPlane);
+    this.renderer.render(this.cam, this.simTime, this.hourOfDay, this._getExtraEntities());
     this._updateHudNow();
     await this.renderer.device.queue.onSubmittedWorkDone();
     await new Promise((r) => requestAnimationFrame(r));
@@ -499,6 +689,8 @@ class KixApp {
         if (qs.has('flightcam') && this.flight) {
           this.flight.camMode = parseInt(qs.get('flightcam'), 10) || 0;
         }
+      } else if (qs.get('gta') === '1') {
+        await this.toggleGtaFootMode();
       }
 
       if (this.captureMode) {
@@ -516,7 +708,7 @@ class KixApp {
           drawCalls: this.renderer.drawCallCount,
           isSoftware: this.renderer.isSoftware,
           renderShot: async (presetIdx, hour, customCam = null) => {
-            this.exitPilotMode();
+            this.exitAllGtaModes();
             this.setHour(hour);
             if (customCam) {
               this.cam = { ...customCam, roll: customCam.roll || 0, fovDeg: customCam.fovDeg || 46 };
@@ -527,55 +719,119 @@ class KixApp {
             await this._syncStepAndRender();
           },
           renderLiveryShot: async (airlineId, side = 'stbd', hour = 11.2, yawOffset = 0.0) => {
-            // Places any of the 10 airlines cleanly in sunlit open space on Runway 06R for exact photo comparison!
+            this.exitAllGtaModes();
             const fl = await this._ensureFlight();
             fl.airlineIdx = airlineId;
             fl.spawnRunway06R();
             const s = fl.spec;
-            // Orient broadside to bright midday Osaka Bay sun so port/starboard faces are evenly illuminated!
             const planeYaw = side === 'port' ? Math.atan2(AXIS_UX, AXIS_UZ) + Math.PI + yawOffset : Math.atan2(AXIS_UX, AXIS_UZ) + yawOffset;
             fl.yaw = planeYaw;
             this.playerPlane = {
               modelId: s.modelId,
               liveryId: s.id,
-              x: fl.x,
-              y: fl.y,
-              z: fl.z,
-              yaw: fl.yaw,
-              pitch: 0,
-              roll: 0,
-              throttle: 0.15,
-              gearRetract: 0.0,
-              hideMesh: false,
+              x: fl.x, y: fl.y, z: fl.z,
+              yaw: fl.yaw, pitch: 0, roll: 0,
+              throttle: 0.15, gearRetract: 0.0, hideMesh: false,
             };
             const fwdX = Math.sin(planeYaw), fwdZ = Math.cos(planeYaw);
             const portX = Math.cos(planeYaw), portZ = -Math.sin(planeYaw);
             const sideSign = side === 'port' ? 1.0 : -1.0;
-            const distSide = s.length * 1.06;
-            const distFwd = s.length * 0.14;
+            const distSide = s.length * 1.25;
+            const distFwd = s.length * 0.24;
             const eye = [
               fl.x + portX * (sideSign * distSide) + fwdX * distFwd,
-              fl.y + s.gearH + 4.4,
+              fl.y + s.gearH + 4.8,
               fl.z + portZ * (sideSign * distSide) + fwdZ * distFwd,
             ];
-            const tgt = [fl.x + fwdX * (s.length * 0.01), fl.y + s.gearH + 4.0, fl.z + fwdZ * (s.length * 0.01)];
+            const tgt = [fl.x + fwdX * (s.length * 0.01), fl.y + s.gearH + 3.8, fl.z + fwdZ * (s.length * 0.01)];
             const ang = lookAtAngles(eye, tgt);
             this.setHour(hour);
             this.cam = { x: eye[0], y: eye[1], z: eye[2], yaw: ang.yaw, pitch: ang.pitch, roll: 0, fovDeg: 38 };
             await this._syncStepAndRender();
           },
+          renderNoseCloseup: async (airlineId, side = 'stbd', hour = 11.2) => {
+            // Extreme close-up CAD nose & cockpit inspection (matches user's Screenshot_20261127-095907.png close-up angle!)
+            this.exitAllGtaModes();
+            const fl = await this._ensureFlight();
+            fl.airlineIdx = airlineId;
+            fl.spawnRunway06R();
+            const s = fl.spec;
+            const planeYaw = side === 'port' ? Math.atan2(AXIS_UX, AXIS_UZ) + Math.PI : Math.atan2(AXIS_UX, AXIS_UZ);
+            fl.yaw = planeYaw;
+            this.playerPlane = {
+              modelId: s.modelId, liveryId: s.id,
+              x: fl.x, y: fl.y, z: fl.z, yaw: fl.yaw, pitch: 0, roll: 0,
+              throttle: 0.1, gearRetract: 0.0, hideMesh: false,
+            };
+            const fwdX = Math.sin(planeYaw), fwdZ = Math.cos(planeYaw);
+            const portX = Math.cos(planeYaw), portZ = -Math.sin(planeYaw);
+            const sideSign = side === 'port' ? 1.0 : -1.0;
+            const rad = s.length > 55 ? 3.04 : 2.04;
+            const noseZ = s.length * 0.345;
+            const eye = [
+              fl.x + fwdX * (noseZ + s.length * 0.19) + portX * (sideSign * rad * 6.0),
+              fl.y + s.gearH + rad * 1.15,
+              fl.z + fwdZ * (noseZ + s.length * 0.19) + portZ * (sideSign * rad * 6.0),
+            ];
+            const tgt = [
+              fl.x + fwdX * (noseZ + s.length * 0.01),
+              fl.y + s.gearH + rad * 0.85,
+              fl.z + fwdZ * (noseZ + s.length * 0.01),
+            ];
+            const ang = lookAtAngles(eye, tgt);
+            this.setHour(hour);
+            this.cam = { x: eye[0], y: eye[1], z: eye[2], yaw: ang.yaw, pitch: ang.pitch, roll: 0, fovDeg: 35 };
+            await this._syncStepAndRender();
+          },
           renderFlightShot: async (airlineId, airborne = true, camMode = 0, hour = 11.2, throttle = 0.82) => {
+            this.exitAllGtaModes();
             const fl = await this._ensureFlight();
             fl.enter(airlineId, airborne);
             fl.camMode = camMode;
             fl.throttle = throttle;
             if (!airborne) {
-              fl.speed = 68.0; // Rolling fast down Runway 06R with full thrust!
+              fl.speed = 68.0;
             }
             const out = fl.step(0.016, new Set(), null);
             this.setHour(hour);
             this.cam = out.cam;
             this.playerPlane = out.plane;
+            await this._syncStepAndRender();
+          },
+          renderGtaShot: async (mode = 'foot', carIdx = 0, camMode = 0, hour = 11.2, speedKmh = 0, lane = 'runway') => {
+            this.exitAllGtaModes();
+            const gta = await this._ensureGta();
+            gta.resetCarsToApron();
+            if (mode === 'foot') {
+              gta.enterFoot(true);
+              const out = gta.step(0.016, new Set(), null, this.simTime);
+              this.cam = out.cam;
+            } else if (mode === 'car') {
+              gta.enterCar(carIdx);
+              const c = gta.cars[carIdx];
+              c.camMode = camMode;
+              if (lane === 'apron') {
+                // Authentic T1 Airside Apron GSE Service Roadway (u=104, v=-83.2, driving +U cleanly under elevated jetbridges!)
+                const [bx, by, bz] = uvyToWorld(104.0, -83.2, 5.42);
+                c.x = bx;
+                c.y = by;
+                c.z = bz;
+                c.yaw = Math.atan2(AXIS_UX, AXIS_UZ);
+                c.speed = speedKmh / 3.6;
+              } else if (speedKmh > 0) {
+                // Place cleanly on Runway 06R for dramatic high-speed driving showcase!
+                const p0x = -1358.782, p0z = 1869.707, p1x = 1363.111, p1z = -334.333;
+                const dx = p1x - p0x, dz = p1z - p0z;
+                const l = Math.hypot(dx, dz);
+                c.x = p0x + (dx / l) * 420;
+                c.z = p0z + (dz / l) * 420;
+                c.yaw = Math.atan2(dx / l, dz / l);
+                c.speed = speedKmh / 3.6;
+              }
+              const out = gta.step(0.016, new Set(), null, this.simTime);
+              this.cam = out.cam;
+            }
+            this.setHour(hour);
             await this._syncStepAndRender();
           },
           uvyToWorld,
@@ -605,6 +861,11 @@ class KixApp {
       return;
     }
     this.playerPlane = null;
+    if (this.gta && (this.gta.mode === 'foot' || this.gta.mode === 'car')) {
+      const out = this.gta.step(dt, this.keys, this.mobile, this.simTime);
+      if (out) this.cam = out.cam;
+      return;
+    }
     this.cam.roll = 0;
 
     if (this.camTarget) {
@@ -667,6 +928,18 @@ class KixApp {
       this.simTime += dt;
     }
 
+    if (this.audio) {
+      const mode = this.flight?.active ? 'aircraft' : (this.gta?.mode || 'free');
+      const car = this.gta && this.gta.activeCarIdx >= 0 ? this.gta.cars[this.gta.activeCarIdx] : null;
+      this.audio.update(dt, {
+        mode,
+        flight: this.flight,
+        car,
+        foot: this.gta?.foot,
+        camDistToApron: Math.hypot(this.cam.x - 105, this.cam.z - 55, this.cam.y - 6),
+      });
+    }
+
     if (this.worker && !this.workerBusy) {
       this.workerBusy = true;
       this.worker.postMessage({
@@ -684,11 +957,16 @@ class KixApp {
     if (this.gpuInFlight < maxInFlight && (now - this.lastSubmitTime) >= minIntervalMs) {
       this.gpuInFlight++;
       this.lastSubmitTime = now;
-      this.renderer.render(this.cam, this.simTime, this.hourOfDay, this.playerPlane);
+      this.renderer.render(this.cam, this.simTime, this.hourOfDay, this._getExtraEntities());
       this.frameCount++;
       this.renderer.device?.queue?.onSubmittedWorkDone?.().then(() => {
         this.gpuInFlight = Math.max(0, this.gpuInFlight - 1);
       });
+    }
+
+    // Lazily warm up persistent apron vehicles after initial frames (0ms Lighthouse TBT!)
+    if (this.frameCount === 12 && !this.gta) {
+      this._ensureGta();
     }
 
     if (this.frameCount === 4) {

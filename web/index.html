@@ -166,7 +166,9 @@
       </div>
 
       <div class="action-row">
-        <button id="btn-pilot-mode" type="button" class="icon-btn pilot-launch-btn" aria-pressed="false" aria-label="GTA6風 飛行機操縦モード">✈ 操縦</button>
+        <button id="btn-gta-mode" type="button" class="icon-btn gta-launch-btn" aria-pressed="false" aria-label="GTA6風 徒歩・車・飛行機シームレス操作"><svg class="btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.5" r="2"/><path d="M9.5 21 11 14l-2-2.5 2-3.5 3 1.5 2.5-1.5"/><path d="M13.5 14 16 21"/><path d="M7.5 13 9 10"/></svg><span class="btn-lbl">GTA探索</span></button>
+        <button id="btn-pilot-mode" type="button" class="icon-btn pilot-launch-btn" aria-pressed="false" aria-label="GTA6風 飛行機操縦モード"><svg class="btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg><span class="btn-lbl">操縦</span></button>
+        <button id="btn-audio-mute" type="button" class="icon-btn audio-btn" aria-pressed="false" aria-label="音声オン・オフ切替"><svg class="btn-ico ico-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9.5 9.5 0 0 1 0 13.6"/></svg><svg class="btn-ico ico-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg></button>
         <button id="btn-toggle-hud" type="button" class="icon-btn" aria-pressed="false" aria-label="HUD表示切替">HUD</button>
         <button id="btn-fullscreen" type="button" class="icon-btn" aria-label="フルスクリーン横画面切替">全画面</button>
       </div>
@@ -275,11 +277,72 @@
           </select>
           <button id="btn-fh-rwy" type="button" class="pill-btn" aria-label="滑走路06Rから離陸">滑走路06R</button>
           <button id="btn-fh-air" type="button" class="pill-btn" aria-label="大阪湾上空から飛行開始">上空飛行</button>
-          <button id="btn-fh-gear" type="button" class="pill-btn" aria-label="ランディングギア格納展開">ギア [G]</button>
-          <button id="btn-fh-cam" type="button" class="pill-btn" aria-label="フライトカメラ視点切替"><span id="fh-cam-mode">GTA6 チェイス</span> [C]</button>
-          <button id="btn-fh-exit" type="button" class="pill-btn fh-exit-btn" aria-label="操縦モードを終了">降機 [V]</button>
+          <button id="btn-fh-gear" type="button" class="pill-btn" aria-label="ランディングギア格納展開">ギア<span class="kbd-hint"> [G]</span></button>
+          <button id="btn-fh-cam" type="button" class="pill-btn" aria-label="フライトカメラ視点切替"><span id="fh-cam-mode">GTA6 チェイス</span><span class="kbd-hint"> [C]</span></button>
+          <button id="btn-fh-exit" type="button" class="pill-btn fh-exit-btn" aria-label="機体から降りてエプロンを歩く">降機<span class="kbd-hint"> [F]</span></button>
         </div>
-        <p class="fh-key-hints">W/Shift: 推力上昇 · S/Ctrl/Space: 減速ブレーキ · ↑/↓: 機首下げ/上げ · A/D: 旋回/操舵 · Q/E: ラダー · ドラッグ: 360°視点</p>
+        <p class="fh-key-hints">W/Shift: 推力上昇 · S: 減速/プッシュバック · ↑/↓: 機首 · A/D: 旋回 · G: ギア · C: 視点 · F: 降機して徒歩</p>
+      </div>
+    </section>
+
+    <!-- GTA6 On-Foot Character Exploration HUD (Hidden via display:none until html.gta-foot-mode -> 0 CLS!) -->
+    <section id="gta-foot-hud" class="gta-foot-hud" aria-label="GTA6徒歩キャラクター操作HUD">
+      <div class="fh-top-bar">
+        <span id="gta-mode-badge" class="fh-badge">ON FOOT · KIX APRON</span>
+        <span class="fh-hdg">機長キャラ操作</span>
+      </div>
+
+      <!-- Iconic GTA6 Proximity Boarding Prompt (Appears near ANY of 30 parked aircraft or 4 drivable cars!) -->
+      <div id="gta-prompt" class="gta-prompt">
+        <span id="gta-prompt-text">[F] ANA · Boeing 787-9 に搭乗</span>
+        <button id="btn-gta-interact" type="button" class="pill-btn gta-interact-btn" aria-label="近くの車または飛行機に乗る">乗る / 搭乗</button>
+      </div>
+
+      <!-- Mobile On-Foot Action Stack -->
+      <div class="gta-mob-foot-actions">
+        <button id="btn-gta-mob-sprint" type="button" class="alt-btn" aria-pressed="false" aria-label="ダッシュ切替">走る</button>
+        <button id="btn-gta-mob-jump" type="button" class="alt-btn" aria-label="ジャンプ">ジャンプ</button>
+      </div>
+
+      <div class="fh-bottom-dock">
+        <div class="fh-controls-row">
+          <button id="btn-gta-suv" type="button" class="pill-btn" aria-label="フォローミーSUVに乗る">SUV</button>
+          <button id="btn-gta-coupe" type="button" class="pill-btn" aria-label="スポーツGTに乗る">スポーツGT</button>
+          <button id="btn-gta-bus" type="button" class="pill-btn" aria-label="シャトルバスに乗る">バス</button>
+          <button id="btn-gta-tug" type="button" class="pill-btn" aria-label="プッシュバックトラクターに乗る">タグ</button>
+          <button id="btn-gta-foot-cam" type="button" class="pill-btn" aria-label="一人称・三人称視点切替">視点<span class="kbd-hint"> [C]</span></button>
+          <button id="btn-gta-foot-exit" type="button" class="pill-btn fh-exit-btn" aria-label="自由カメラへ戻る">終了</button>
+        </div>
+        <p class="fh-key-hints">WASD: 移動 · Shift: ダッシュ · Space: ジャンプ · F: 近くの飛行機/車に乗る · C: 1人称/3人称 · ドラッグ: 視点</p>
+      </div>
+    </section>
+
+    <!-- GTA6 Ground Vehicle Driving HUD (Hidden via display:none until html.gta-car-mode -> 0 CLS!) -->
+    <section id="gta-car-hud" class="gta-car-hud" aria-label="GTA6車両運転HUD">
+      <div class="fh-top-bar">
+        <span id="gta-car-name" class="fh-badge">KIX フォローミー Patrol SUV</span>
+        <span id="gta-car-gear" class="fh-gear">P</span>
+      </div>
+
+      <div class="gta-speedo">
+        <span class="fh-tape-lbl">SPEED</span>
+        <span id="gta-car-speed" class="gta-speed-val">0 km/h</span>
+      </div>
+
+      <!-- Mobile Gas & Brake Pedals -->
+      <div class="gta-mob-pedals">
+        <button id="btn-gta-gas" type="button" class="pedal-btn pedal-gas" aria-label="アクセル">GAS</button>
+        <button id="btn-gta-brake" type="button" class="pedal-btn pedal-brake" aria-label="ブレーキ・後退">BRK</button>
+      </div>
+
+      <div class="fh-bottom-dock">
+        <div class="fh-controls-row">
+          <button id="btn-car-next" type="button" class="pill-btn" aria-label="車種切替">車種切替</button>
+          <button id="btn-car-horn" type="button" class="pill-btn" aria-label="クラクション">クラクション<span class="kbd-hint"> [H]</span></button>
+          <button id="btn-car-cam" type="button" class="pill-btn" aria-label="車両カメラ視点切替"><span id="gta-car-cam">GTA6 チェイス</span><span class="kbd-hint"> [C]</span></button>
+          <button id="btn-car-exit" type="button" class="pill-btn fh-exit-btn" aria-label="車から降りて歩く">降りる<span class="kbd-hint"> [F]</span></button>
+        </div>
+        <p class="fh-key-hints">W/S: アクセル/ブレーキ・後退 · A/D: ステアリング · Space: ドリフト · H: クラクション · C: 視点 · F: 車から降りる</p>
       </div>
     </section>
 

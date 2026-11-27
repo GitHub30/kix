@@ -82,6 +82,8 @@ self.onmessage = async (ev) => {
     } else if (msg.type === 'step' && wasm) {
       const sim = packInstances(msg.timeSec, msg.camX, msg.camY, msg.camZ);
       self.postMessage({ type: 'sim', sim }, [sim.instBuf, sim.drawInfosBuf]);
+    } else if (msg.type === 'hide' && wasm && wasm.set_hidden_entities) {
+      wasm.set_hidden_entities(msg.parkedPlaneIdx ?? -1, msg.gseIdx ?? -1);
     }
   } catch (err) {
     self.postMessage({ type: 'error', message: String(err?.stack || err) });

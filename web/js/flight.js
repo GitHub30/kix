@@ -156,6 +156,33 @@ export class FlightController {
       return;
     }
     this.gearDown = !this.gearDown;
+    if (this.onGearToggle) this.onGearToggle(!this.gearDown);
+    this._syncHudDom();
+  }
+
+  /// Board an exact parked gate aircraft on the KIX Apron in GTA6 mode!
+  enterAtPose(airlineIdx, x, y, z, yaw) {
+    this.airlineIdx = clamp(airlineIdx, 0, AIRLINE_CATALOG.length - 1);
+    this.active = true;
+    this.x = x;
+    this.y = y;
+    this.z = z;
+    this.yaw = yaw;
+    this.pitch = 0.0;
+    this.roll = 0.0;
+    this.speed = 0.0;
+    this.vy = 0.0;
+    this.throttle = 0.0;
+    this.gearDown = true;
+    this.gearRetract = 0.0;
+    this.onGround = true;
+    this.orbitYaw = 0;
+    this.orbitPitch = 0;
+    this.camSmooth.init = false;
+    this.alertText = 'GATE BOARDED · S でプッシュバック / 滑走路06Rボタンで即離陸';
+    document.documentElement.classList.add('flight-mode');
+    document.documentElement.classList.toggle('cockpit-view', this.camMode === 2);
+    if (this.elFleetSelect) this.elFleetSelect.value = String(this.airlineIdx);
     this._syncHudDom();
   }
 
@@ -223,7 +250,8 @@ export class FlightController {
     let thrDelta = 0;
     if (keys.has('KeyW') || keys.has('ShiftLeft') || keys.has('ShiftRight')) thrDelta += 1;
     if (keys.has('KeyS') || keys.has('ControlLeft') || keys.has('ControlRight')) thrDelta -= 1;
-    this.braking = keys.has('Space') || (this.onGround && thrDelta < 0 && this.throttle <= 0.05);
+    this.braking = keys.has('Space') || (this.onGround && thrDelta < 0 && this.throttle <= 0.05 && this.speed > 0.2);
+    const pushback = this.onGround && thrDelta < 0 && this.throttle <= 0.05 && this.speed <= 0.2;
 
     let pitchIn = 0; // +1 = pull back (NOSE UP), -1 = push forward (NOSE DOWN)
     if (keys.has('ArrowDown') || keys.has('Numpad5')) pitchIn += 1;
@@ -261,28 +289,34 @@ export class FlightController {
     // 3. Aerodynamic Thrust, Drag, Lift & Ground Rollout Physics
     const groundY = getKixGroundElevation(this.x, this.z);
     const agl = Math.max(0, this.y - groundY);
-    const kts = this.speed * KTS_PER_MPS;
+    const kts = Math.abs(this.speed) * KTS_PER_MPS;
     const vrKts = s.length > 55 ? 132 : 118;
 
     const thrustAccel = this.throttle * s.accel;
     const gearDrag = (1.0 - this.gearRetract) * 0.00018;
-    const aeroDrag = (0.00016 + gearDrag) * this.speed * this.speed + 0.014 * this.speed;
+    const aeroDrag = (0.00016 + gearDrag) * this.speed * Math.abs(this.speed) + 0.014 * this.speed;
     const gravityAlongPath = -9.81 * Math.sin(-this.pitch); // pitch<0 is climbing -> decelerates naturally!
     let netAccel = thrustAccel - aeroDrag - gravityAlongPath;
 
     if (this.onGround) {
-      // Rolling friction + strong wheel brakes / reverse thrust
-      const rollFric = this.braking ? 14.5 : (this.throttle < 0.04 ? 2.4 : 0.45);
-      netAccel -= Math.sign(this.speed) * rollFric;
-      this.speed = clamp(this.speed + netAccel * dt, 0.0, maxSpd * 0.65);
+      if (pushback) {
+        // Authentic gate pushback reverse (up to -8 m/s) so players can push back from Terminal 1 gates!
+        this.speed = clamp(this.speed - 3.8 * dt, -8.0, 0.0);
+      } else {
+        const rollFric = this.braking ? 14.5 : (this.throttle < 0.04 ? 2.4 : 0.45);
+        netAccel -= Math.sign(this.speed) * rollFric;
+        this.speed = clamp(this.speed + netAccel * dt, this.speed < 0 ? -8.0 : 0.0, maxSpd * 0.65);
+        if (this.throttle < 0.04 && Math.abs(this.speed) < 0.15) this.speed = 0.0;
+      }
 
-      // Ground nosewheel steering (crisp at taxi speeds, stable on high-speed takeoff roll)
-      const steerFactor = clamp(this.speed / 12.0, 0.0, 1.0) * (1.0 - clamp((this.speed - 45) / 60, 0, 0.65));
-      this.yaw = wrapAngle(this.yaw - (rollIn + rudderIn * 0.7) * 0.72 * steerFactor * dt);
+      // Ground nosewheel steering (works smoothly forward AND during gate pushback reverse!)
+      const steerFactor = clamp(Math.abs(this.speed) / 10.0, 0.0, 1.0) * (1.0 - clamp((Math.abs(this.speed) - 45) / 60, 0, 0.65));
+      const steerDir = this.speed >= 0 ? 1 : -1;
+      this.yaw = wrapAngle(this.yaw - (rollIn + rudderIn * 0.7) * 0.72 * steerFactor * steerDir * dt);
       this.roll += (0.0 - this.roll) * Math.min(1, dt * 6.0);
 
       // Rotation & Liftoff once above V_R!
-      if (kts >= vrKts && pitchIn > 0.1) {
+      if (this.speed > 0 && kts >= vrKts && pitchIn > 0.1) {
         this.pitch = clamp(this.pitch - pitchIn * 0.42 * dt, -0.26, 0.0);
         if (this.pitch < -0.075) {
           this.onGround = false;

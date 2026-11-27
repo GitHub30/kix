@@ -102,11 +102,16 @@ fn sample_cascade(rel_pos: vec3<f32>, normal: vec3<f32>, light_vp: mat4x4<f32>, 
     }
 
     let texel = 1.0 / 2048.0;
-    let radius = select(1.4, 1.9, layer == 0) * texel;
-    let cmp_d = depth - 0.00055;
+    let radius = select(1.45, 1.85, layer == 0) * texel;
+    let cmp_d = depth - select(0.00055, 0.00038, layer == 0);
+    let ang = hash21(floor(uv * 2048.0)) * 6.2831853;
+    let ca = cos(ang);
+    let sa = sin(ang);
     var sum = 0.0;
     for (var i = 0; i < 12; i = i + 1) {
-        sum += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + POISSON_12[i] * radius, layer, cmp_d);
+        let p = POISSON_12[i];
+        let rp = vec2<f32>(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+        sum += textureSampleCompareLevel(shadow_tex, shadow_cmp, uv + rp * radius, layer, cmp_d);
     }
     return sum / 12.0;
 }
@@ -116,10 +121,10 @@ fn eval_shadow(rel_pos: vec3<f32>, normal: vec3<f32>) -> f32 {
         return 0.0;
     }
     let dist = length(rel_pos);
-    let s1 = sample_cascade(rel_pos, normal, u_frame.light_vp_1, 1, 1.45);
-    if (dist < 175.0) {
-        let s0 = sample_cascade(rel_pos, normal, u_frame.light_vp_0, 0, 0.16);
-        let blend = smoothstep(130.0, 175.0, dist);
+    let s1 = sample_cascade(rel_pos, normal, u_frame.light_vp_1, 1, 1.35);
+    if (dist < 72.0) {
+        let s0 = sample_cascade(rel_pos, normal, u_frame.light_vp_0, 0, 0.08);
+        let blend = smoothstep(52.0, 72.0, dist);
         return mix(s0, s1, blend);
     }
     let far_fade = smoothstep(2350.0, 2950.0, dist);
@@ -175,6 +180,11 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
             let head_col = albedo * mix(1.6, 8.5, dusk_lights) * gear_on;
             return vec4<f32>(apply_aerial_perspective(head_col, in.rel_pos), 1.0);
         }
+        if (u_draw.is_instanced == 1u && part_byte == 0u) {
+            // Ground vehicle LED headlamps, crimson taillights & amber roof beacons (vivid sunset bloom!)
+            let veh_glow = mix(2.6, 10.5, dusk_lights) * max(emissive_str, 0.65);
+            return vec4<f32>(apply_aerial_perspective(albedo * veh_glow, in.rel_pos), 1.0);
+        }
         // Streetlamps & night-only strips pack emissive_str <= 0.78 so they stay natural metallic/off during bright midday!
         let is_night_lamp = step(emissive_str, 0.79) * step(0.50, emissive_str);
         let day_gate = mix(1.0, smoothstep(0.05, 0.35, dusk_lights), is_night_lamp);
@@ -194,11 +204,13 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
     }
 
     if (mat_id == 1u) {
-        // MAT_RUNWAY: Fine aggregate asphalt + authentic rubber touchdown skid marks + drainage grooves!
-        let grain = value_noise(wp.xz * 2.8) * 0.5 + value_noise(wp.xz * 11.5) * 0.5;
+        // MAT_RUNWAY: Fine aggregate asphalt (distance-filtered to eliminate grazing moiré!) + rubber touchdown skid marks!
+        let g_lo = value_noise(wp.xz * 2.4);
+        let g_hi = mix(0.5, value_noise(wp.xz * 10.5), 1.0 - smoothstep(14.0, 75.0, dist));
+        let grain = g_lo * 0.62 + g_hi * 0.38;
         let macro_v = fbm2(wp.xz * 0.045);
-        albedo *= (0.86 + 0.24 * grain) * (0.90 + 0.18 * macro_v);
-        rough = clamp(rough + (grain - 0.5) * 0.16, 0.35, 0.95);
+        albedo *= (0.87 + 0.22 * grain) * (0.90 + 0.18 * macro_v);
+        rough = clamp(rough + (grain - 0.5) * 0.12, 0.38, 0.95);
 
         let tdz_along = smoothstep(140.0, 290.0, in.uv.y) * (1.0 - smoothstep(480.0, 880.0, in.uv.y));
         let tdz_lat = exp(-pow(in.uv.x * 4.2, 2.0)) * 0.72
@@ -208,46 +220,74 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
         albedo = mix(albedo, vec3<f32>(0.012, 0.013, 0.015), rubber * 0.78);
         rough = mix(rough, 0.42, rubber * 0.65);
     } else if (mat_id == 2u) {
-        // MAT_TAXIWAY: Asphalt + crisp ICAO yellow centerline & double-yellow shoulder edge lines!
-        let grain = value_noise(wp.xz * 2.2) * 0.6 + value_noise(wp.xz * 8.5) * 0.4;
-        albedo *= (0.88 + 0.22 * grain);
+        // MAT_TAXIWAY: Multi-octave aggregate asphalt + subtle central tire-track wear + razor-crisp zero-flicker ICAO yellow lines!
+        let g_lo = value_noise(wp.xz * 1.9);
+        let g_mid = value_noise(wp.xz * 7.5);
+        let g_hi = mix(0.5, value_noise(wp.xz * 22.0), 1.0 - smoothstep(10.0, 58.0, dist));
+        let grain = g_lo * 0.42 + g_mid * 0.34 + g_hi * 0.24;
+        let macro_t = fbm2(wp.xz * 0.042);
+        albedo *= (0.78 + 0.36 * grain) * (0.86 + 0.24 * macro_t);
         let ax = abs(in.uv.x);
-        let fw = max(fw_uv.x, 0.004);
-        let center_mask = 1.0 - smoothstep(0.024 - fw, 0.024 + fw, ax);
-        let edge_mask = (smoothstep(0.84 - fw, 0.84 + fw, ax) - smoothstep(0.875 - fw, 0.875 + fw, ax))
-                      + (smoothstep(0.90 - fw, 0.90 + fw, ax) - smoothstep(0.935 - fw, 0.935 + fw, ax));
-        let yellow_paint = vec3<f32>(0.88, 0.56, 0.02);
-        let paint_m = clamp(center_mask + edge_mask, 0.0, 1.0);
-        albedo = mix(albedo, yellow_paint, paint_m);
-        rough = mix(rough, 0.55, paint_m);
+        // Authentic subtle aircraft main-gear & nose-gear tire darkening along taxiway travel corridor!
+        let tire_track = exp(-pow((ax - 0.16) * 10.5, 2.0)) * 0.22 + exp(-pow(ax * 14.0, 2.0)) * 0.14;
+        albedo *= (1.0 - tire_track);
+        rough = clamp(rough + (grain - 0.5) * 0.18 - tire_track * 0.18, 0.40, 0.96);
+        // Exact per-side junction throat mask computed in terrain.rs (0.0 inside intersecting asphalt, 1.0 along grass edges!)
+        let edge_keep = smoothstep(0.32, 0.68, in.uv.y);
+        // Isotropic Euclidean screen-space derivative * 1.65 (energy-conserving box integral = ZERO shimmer while moving!)
+        let fw_iso = max(length(vec2<f32>(duv_dx.x, duv_dy.x)) * 1.65, 0.0035);
+        let x0 = ax - 0.5 * fw_iso;
+        let x1 = ax + 0.5 * fw_iso;
+        let center_black = clamp((min(x1, 0.050) - max(x0, 0.0)) / fw_iso, 0.0, 1.0);
+        let center_yellow = clamp((min(x1, 0.027) - max(x0, 0.0)) / fw_iso, 0.0, 1.0);
+        let edge1 = clamp((min(x1, 0.876) - max(x0, 0.836)) / fw_iso, 0.0, 1.0) * edge_keep;
+        let edge2 = clamp((min(x1, 0.940) - max(x0, 0.900)) / fw_iso, 0.0, 1.0) * edge_keep;
+        let edge_black = clamp((min(x1, 0.958) - max(x0, 0.818)) / fw_iso, 0.0, 1.0) * edge_keep;
+        let black_m = clamp(center_black + edge_black, 0.0, 1.0);
+        let yellow_m = clamp(center_yellow + edge1 + edge2, 0.0, 1.0);
+        let yellow_paint = vec3<f32>(0.90, 0.58, 0.02);
+        let black_outline = vec3<f32>(0.012, 0.013, 0.015);
+        albedo = mix(albedo, black_outline, black_m * 0.92);
+        albedo = mix(albedo, yellow_paint, yellow_m);
+        rough = mix(rough, 0.54, yellow_m);
+    } else if (mat_id == 17u) {
+        // MAT_MARKING: Anti-aliased apron yellow lead-in lines, white service road lanes & red safety envelopes!
+        let fw_u = max(length(vec2<f32>(duv_dx.x, duv_dy.x)) * 1.5, 0.02);
+        let edge_aa = clamp((min(in.uv.x + 0.5 * fw_u, 0.88) - max(in.uv.x - 0.5 * fw_u, 0.12)) / fw_u, 0.0, 1.0);
+        let apron_bg = vec3<f32>(0.34, 0.35, 0.33);
+        albedo = mix(apron_bg, albedo, edge_aa);
+        rough = mix(0.84, 0.56, edge_aa);
     } else if (mat_id == 3u) {
-        // MAT_APRON: Authentic weathered mid-warm-grey KIX poured concrete slabs (white aircraft wings read cleanly!)
+        // MAT_APRON: Authentic weathered mid-warm-grey KIX poured concrete slabs with crisp close-up aggregate & joint tar!
         let slab_uv = in.uv / 7.5;
         let slab_id = floor(slab_uv);
         let slab_f = fract(slab_uv);
-        let slab_tint = 0.95 + 0.08 * hash21(slab_id);
+        let slab_tint = 0.94 + 0.10 * hash21(slab_id);
         let fw = fw_uv / 7.5;
         let joint_x = smoothstep(0.0, fw.x * 1.2 + 0.008, slab_f.x) * smoothstep(0.0, fw.x * 1.2 + 0.008, 1.0 - slab_f.x);
         let joint_y = smoothstep(0.0, fw.y * 1.2 + 0.008, slab_f.y) * smoothstep(0.0, fw.y * 1.2 + 0.008, 1.0 - slab_f.y);
         let joint = joint_x * joint_y;
         let joint_fade = 1.0 - smoothstep(140.0, 520.0, dist);
-        let oil = smoothstep(0.52, 0.86, fbm2(wp.xz * 0.055));
-        let micro = value_noise(wp.xz * 1.8);
-        albedo *= 0.78 * slab_tint * (0.93 + 0.12 * micro) * mix(1.0, mix(0.82, 1.0, joint), joint_fade);
-        albedo = mix(albedo, albedo * 0.66, oil * 0.48);
-        rough = mix(0.86, 0.62, oil * 0.35);
+        let oil = smoothstep(0.50, 0.85, fbm2(wp.xz * 0.055));
+        let micro_lo = value_noise(wp.xz * 1.8);
+        let micro_hi = mix(0.5, value_noise(wp.xz * 14.0), 1.0 - smoothstep(8.0, 48.0, dist));
+        let micro = micro_lo * 0.55 + micro_hi * 0.45;
+        albedo *= 0.78 * slab_tint * (0.90 + 0.18 * micro) * mix(1.0, mix(0.76, 1.0, joint), joint_fade);
+        albedo = mix(albedo, albedo * 0.62, oil * 0.50);
+        rough = clamp(mix(0.86, 0.60, oil * 0.35) + (micro - 0.5) * 0.12, 0.48, 0.96);
     } else if (mat_id == 4u) {
-        // MAT_GRASS: Authentic Osaka Bay coastal airport turf (warm dry-earth straw-tan & muted olive grass like kix_aerial_2022.jpg!)
-        let macro_g = fbm2(wp.xz * 0.0042);
-        let med_g = fbm2(wp.xz * 0.026);
-        let fine_g = value_noise(wp.xz * 0.55);
-        let stripe = 0.95 + 0.05 * sin((wp.x * 0.629 + wp.z * 0.777) * 0.28);
-        let olive = vec3<f32>(0.112, 0.138, 0.072);
-        let dry_turf = vec3<f32>(0.228, 0.184, 0.124);
-        let gravel_earth = vec3<f32>(0.195, 0.168, 0.136);
-        albedo = mix(olive, dry_turf, smoothstep(0.24, 0.72, macro_g));
-        albedo = mix(albedo, gravel_earth, smoothstep(0.52, 0.86, med_g) * 0.60);
-        albedo *= stripe * (0.86 + 0.28 * fine_g);
+        // MAT_GRASS: Authentic Kansai coastal airfield mowed olive-green turf + crisp multi-scale grass blade micro-grain!
+        let macro_g = fbm2(wp.xz * 0.0055);
+        let med_g = fbm2(wp.xz * 0.038);
+        let tuft_g = value_noise(wp.xz * 1.8);
+        let blade_g = mix(0.5, value_noise(wp.xz * 8.2), 1.0 - smoothstep(10.0, 85.0, dist));
+        let stripe = 0.92 + 0.08 * sin((wp.x * 0.629 + wp.z * 0.777) * 0.32);
+        let deep_turf = vec3<f32>(0.078, 0.122, 0.048);
+        let mid_olive = vec3<f32>(0.128, 0.164, 0.074);
+        let dry_straw = vec3<f32>(0.186, 0.172, 0.106);
+        albedo = mix(deep_turf, mid_olive, smoothstep(0.22, 0.74, macro_g));
+        albedo = mix(albedo, dry_straw, smoothstep(0.56, 0.90, med_g) * 0.42);
+        albedo *= stripe * (0.76 + 0.28 * tuft_g + 0.24 * blade_g);
         rough = 0.94;
     } else if (mat_id == 5u) {
         // MAT_SEAWALL: Armor tetrapod blocks & salt-weathered concrete with wet glossy tidal splash zone!
@@ -274,10 +314,10 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
         N = normalize(N + vec3<f32>(rib * 0.065 * dist_fade, 0.0, -rib * 0.055 * dist_fade));
     } else if (mat_id == 7u || mat_id == 15u) {
         if (u_draw.is_instanced == 1u) {
-            // Sleek dark reflective aviation cockpit glass (subtle warm instrument hint at night, never opaque tan!)
-            albedo = vec3<f32>(0.015, 0.028, 0.048);
-            rough = 0.04;
-            metal = 0.22;
+            // Sleek dark reflective aviation cockpit & automotive tinted safety glass (crisp mirror Fresnel sky sheen!)
+            albedo = vec3<f32>(0.012, 0.024, 0.042);
+            rough = 0.03;
+            metal = 0.14;
             clearcoat = 1.0;
             emissive_add = vec3<f32>(0.95, 0.65, 0.30) * dusk_lights * 0.035;
         } else {
@@ -343,16 +383,18 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
             emissive_add += albedo * dusk_lights * (0.18 + 0.24 * v_grad);
         }
     } else if (mat_id == 13u) {
-        // MAT_HIGHWAY: 6-lane Sky Gate Bridge R / 4F Viaduct with crisp dashed white lane lines!
+        // MAT_HIGHWAY: 6-lane Sky Gate Bridge R / 4F Viaduct with zero-flicker box-filtered lane lines!
         let grain = value_noise(wp.xz * 2.5);
         albedo *= (0.84 + 0.22 * grain);
         let ax = abs(in.uv.x);
-        let fw = max(fw_uv.x, 0.005);
-        let median = 1.0 - smoothstep(0.04 - fw, 0.04 + fw, ax);
-        let outer = smoothstep(0.92 - fw, 0.92 + fw, ax) - smoothstep(0.96 - fw, 0.96 + fw, ax);
-        let dash = step(0.45, fract(in.uv.y * 0.08));
-        let lane1 = (smoothstep(0.32 - fw, 0.32 + fw, ax) - smoothstep(0.35 - fw, 0.35 + fw, ax)) * dash;
-        let lane2 = (smoothstep(0.62 - fw, 0.62 + fw, ax) - smoothstep(0.65 - fw, 0.65 + fw, ax)) * dash;
+        let fw = max(length(vec2<f32>(duv_dx.x, duv_dy.x)) * 1.65, 0.004);
+        let x0 = ax - 0.5 * fw;
+        let x1 = ax + 0.5 * fw;
+        let median = clamp((min(x1, 0.042) - max(x0, 0.0)) / fw, 0.0, 1.0);
+        let outer = clamp((min(x1, 0.962) - max(x0, 0.918)) / fw, 0.0, 1.0);
+        let dash = smoothstep(0.42, 0.48, fract(in.uv.y * 0.08));
+        let lane1 = clamp((min(x1, 0.352) - max(x0, 0.318)) / fw, 0.0, 1.0) * dash;
+        let lane2 = clamp((min(x1, 0.652) - max(x0, 0.618)) / fw, 0.0, 1.0) * dash;
         let white_m = clamp(outer + lane1 + lane2, 0.0, 1.0);
         albedo = mix(albedo, vec3<f32>(0.84, 0.86, 0.88), white_m);
         albedo = mix(albedo, vec3<f32>(0.78, 0.55, 0.08), median);
@@ -410,17 +452,23 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
     let shadow = eval_shadow(in.rel_pos, N);
     let sun_lit = direct * u_frame.sun_color.rgb * shadow;
 
-    // Hemisphere + Analytical Sky IBL Reflection with realistic sunlit concrete/bay ground bounce!
+    // Hemisphere + Analytical Sky IBL Reflection with physically integrated neutral-cool sky diffuse irradiance!
     let R = reflect(-V, N);
-    let sky_up = eval_sky_radiance(vec3<f32>(N.x, max(N.y, 0.08), N.z));
+    let sky_zen = eval_sky_radiance(vec3<f32>(0.0, 1.0, 0.0));
+    let sky_hor = eval_sky_radiance(normalize(vec3<f32>(N.x + 0.001, 0.22, N.z + 0.001)));
+    let sky_hemi_raw = mix(sky_hor, sky_zen, 0.28);
+    let sky_luma = dot(sky_hemi_raw, vec3<f32>(0.2126, 0.7152, 0.0722));
+    // Cosine-weighted diffuse skylight is dominated by bright horizon haze -> neutral cool daylight, NEVER electric blue!
+    let sky_up = mix(sky_hemi_raw, vec3<f32>(0.96, 0.99, 1.04) * sky_luma, 0.72);
     let sunlit_day = 1.0 - night * 0.94;
     let ground_bounce = mix(vec3<f32>(0.24, 0.25, 0.27), u_frame.sky_horizon.rgb * 0.52, 0.45) * sunlit_day;
     let hemi_irrad = mix(ground_bounce, sky_up, N.y * 0.5 + 0.5);
 
     let refl_sky = eval_sky_radiance(vec3<f32>(R.x, max(R.y, 0.02), R.z));
-    let refl_gnd = mix(ground_bounce * 1.35, u_frame.sky_horizon.rgb * 0.54, exp(min(R.y, 0.0) * 4.5));
-    let refl_sharp = select(refl_sky, refl_gnd, R.y < 0.0);
-    let refl_rough = mix(ground_bounce * 1.15, u_frame.sky_zenith.rgb, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+    let refl_gnd = mix(ground_bounce * 1.45, u_frame.sky_horizon.rgb * 0.68, exp(min(R.y, 0.0) * 3.2));
+    let horiz_w = 0.05 + rough * 0.30;
+    let refl_sharp = mix(refl_gnd, refl_sky, smoothstep(-horiz_w, horiz_w, R.y));
+    let refl_rough = mix(ground_bounce * 1.25, sky_up, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
     let env_spec = mix(refl_sharp, refl_rough, rough * rough);
     let F_ibl = f_schlick_rough(ndv, f0, rough);
     let kd_ibl = (vec3<f32>(1.0) - F_ibl) * (1.0 - metal);
@@ -428,7 +476,8 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
     var ambient = (kd_ibl * albedo * hemi_irrad * 0.78 + F_ibl * env_spec * (1.0 - rough * 0.55)) * baked_ao;
     if (clearcoat > 0.01) {
         let cc_f_ibl = f_schlick_rough(ndv, vec3<f32>(0.04), 0.08);
-        ambient += clearcoat * cc_f_ibl * refl_sharp * 0.72 * baked_ao;
+        let glass_boost = select(0.72, 1.25, u_draw.is_instanced == 1u && mat_id == 7u);
+        ambient += clearcoat * cc_f_ibl * refl_sharp * glass_boost * baked_ao;
     }
 
     // Airport-local UV coordinates for T1 interior warm architectural uplighting & Night Apron Floodlight Pools!

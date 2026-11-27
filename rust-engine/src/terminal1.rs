@@ -481,17 +481,17 @@ fn build_main_terminal_building(
         }
     }
 
-    // Solid mechanical/back-of-house core strips on 1F airside
-    let facade_grey = pack_rgba8(178, 184, 192, 255);
+    // Solid mechanical/back-of-house core strips on 1F airside (recessed cleanly behind glazing fascia!)
+    let facade_grey = pack_rgba8(186, 192, 200, 255);
     opaque.add_oriented_box(
-        Vec3::from_uvy(T1_U_CENTER, -52.0, g_y + 2.6),
+        Vec3::from_uvy(T1_U_CENTER, -51.8, g_y + 2.55),
         u_ax, v_ax, up,
-        MAIN_HALF_LEN - 6.0, 12.0, 2.6,
+        MAIN_HALF_LEN - 4.0, 12.0, 2.55,
         facade_grey, truss_mat,
     );
 
     // --- E. Full Height Glass Curtain Walls + Stainless Steel Mullions ---
-    let add_curtain_wall_along_u = |op: &mut MeshBuilder, gl: &mut MeshBuilder, v_pos: f64, face_out_sign: f64| {
+    let add_curtain_wall_along_u = |op: &mut MeshBuilder, gl: &mut MeshBuilder, v_pos: f64, face_out_sign: f64, y_start: f64| {
         let segs = 22usize;
         for i in 0..segs {
             let du0 = -MAIN_HALF_LEN + (2.0 * MAIN_HALF_LEN) * (i as f64 / segs as f64);
@@ -500,16 +500,17 @@ fn build_main_terminal_building(
             let u1 = T1_U_CENTER + du1;
             let h0 = t1_main_roof_height(du0, v_pos) - 1.3;
             let h1 = t1_main_roof_height(du1, v_pos) - 1.3;
-            let a = Vec3::from_uvy(u0, v_pos, g_y);
-            let b = Vec3::from_uvy(u1, v_pos, g_y);
+            let a = Vec3::from_uvy(u0, v_pos, g_y + y_start);
+            let b = Vec3::from_uvy(u1, v_pos, g_y + y_start);
             let c = Vec3::from_uvy(u1, v_pos, g_y + h1);
             let d = Vec3::from_uvy(u0, v_pos, g_y + h0);
+            let gh = (h0 - y_start).max(1.0) as f32;
             if face_out_sign > 0.0 {
-                gl.add_quad(b, a, d, c, [0.0, 0.0], [14.0, 0.0], [14.0, h0 as f32], [0.0, h0 as f32], glass_col, glass_t_mat);
+                gl.add_quad(b, a, d, c, [0.0, 0.0], [14.0, 0.0], [14.0, gh], [0.0, gh], glass_col, glass_t_mat);
             } else {
-                gl.add_quad(a, b, c, d, [0.0, 0.0], [14.0, 0.0], [14.0, h0 as f32], [0.0, h0 as f32], glass_col, glass_t_mat);
+                gl.add_quad(a, b, c, d, [0.0, 0.0], [14.0, 0.0], [14.0, gh], [0.0, gh], glass_col, glass_t_mat);
             }
-            op.add_tube(a, d, 0.24, 0.24, 6, false, mullion_col, truss_mat);
+            op.add_tube(Vec3::from_uvy(u0, v_pos, g_y), d, 0.24, 0.24, 6, false, mullion_col, truss_mat);
         }
         for &hy in &[5.2, 10.0, 14.5, 19.0] {
             op.add_tube(
@@ -519,8 +520,8 @@ fn build_main_terminal_building(
             );
         }
     };
-    add_curtain_wall_along_u(opaque, glass, -64.0, -1.0);
-    add_curtain_wall_along_u(opaque, glass, 86.0, 1.0);
+    add_curtain_wall_along_u(opaque, glass, -64.0, -1.0, 5.25);
+    add_curtain_wall_along_u(opaque, glass, 86.0, 1.0, 0.0);
 
     // North & South Gable End Glazing Walls
     for &du in &[-MAIN_HALF_LEN, MAIN_HALF_LEN] {
@@ -741,51 +742,55 @@ fn build_boarding_bridges(opaque: &mut MeshBuilder, glass: &mut MeshBuilder, g_y
     let up = Vec3::new(0.0, 1.0, 0.0);
     let apron_y = g_y + 0.12;
 
-    // Exact gate layout aligned with parked aircraft L1/L2 port doors (-U side of fuselage when aircraft faces +V!)
-    // Occupied Main Building gates: u = -42, 46, 134, 210 (v_plane = -134 -> L1 door at u-3.1, v=-112.0)
-    // Occupied Wing gates: u = ±145..±820 (v_plane = -94 -> L1 door at u-3.1, v=-72.0)
-    let mut bridges: Vec<(f64, f64, f64, f64)> = Vec::with_capacity(48);
-    // North Wing Gates (15 gates, docked cleanly to port L1 door of parked jets!)
+    // Exact gate layout aligned to parked aircraft Port L1/L2 doors (-U side, cleanly forward of wings & Trent XWB engines!)
+    // T1 Airside GSE Service Road runs cleanly underneath elevated tunnels at v = -76.5 .. -85.5m!
+    // Active PBB drive-wheel bogies sit at lerp 0.78 (v = -101..-115m, cleanly inside the aircraft stand safety box!).
+    let mut bridges: Vec<(f64, f64, f64, f64, f64)> = Vec::with_capacity(48);
+    // North Wing Gates (15 gates)
     for i in 0..15 {
         let u = 285.0 + i as f64 * 44.5;
         let is_occupied = i % 2 == 0 && i <= 12;
         if is_occupied {
-            // Dual widebody PBBs cleanly targeting L1 & L2 port doors (-U side of fuselage!)
-            bridges.push((u - 10.5, -25.0, u - 3.0, -72.0));
+            bridges.push((u - 10.5, -25.0, u - 3.05, -72.0, 5.75));
             if i % 4 == 0 {
-                bridges.push((u - 16.5, -25.0, u - 3.0, -82.0));
+                bridges.push((u - 16.5, -25.0, u - 3.05, -84.2, 5.75));
             }
         } else {
-            bridges.push((u - 8.0, -25.0, u - 5.0, -56.0));
+            // Retracted parked stance close to terminal wing (never sticking out into apron!)
+            bridges.push((u - 8.0, -25.0, u - 6.5, -39.0, 5.50));
         }
     }
-    // Main Building Heavy Widebody Gates (cleanly aligned to L1/L2 doors aft of cockpit!)
-    let mb_occupied: &[f64] = &[-42.0, 46.0, 134.0, 210.0];
-    for &up_ac in mb_occupied {
-        // Primary L1 door PBB (approaches cleanly from port side u-16.5, docks to Port L1 aft of nose at u-3.1, v=-118.5!)
-        bridges.push((up_ac - 16.5, -64.0, up_ac - 3.1, -118.5));
-        // Secondary L2 door PBB
-        bridges.push((up_ac - 23.5, -64.0, up_ac - 3.1, -129.0));
+    // Main Building Heavy Widebody Gates: exact per-aircraft Port Door L1 & L2 world V coordinates & sill height!
+    // (-42: Vietnam A350, +46: ANA B787, +134: JAL A350, +210: Emirates B777-300ER)
+    let mb_occupied: &[(f64, f64, f64, f64)] = &[
+        (-42.0, -110.5, -124.3, 6.20),
+        ( 46.0, -111.9, -124.9, 6.05),
+        (134.0, -110.5, -124.3, 6.20),
+        (210.0, -106.3, -123.3, 6.40),
+    ];
+    for &(up_ac, v_l1, v_l2, door_h) in mb_occupied {
+        bridges.push((up_ac - 15.5, -64.0, up_ac - 3.05, v_l1, door_h));
+        bridges.push((up_ac - 23.0, -64.0, up_ac - 3.05, v_l2, door_h));
     }
-    // Extra Main Building unoccupied gates in retracted park stance
+    // Extra Main Building unoccupied gates cleanly tucked landside of v = -76.5m GSE road!
     for &u_idle in &[2.0, 90.0, 172.0] {
-        bridges.push((u_idle, -64.0, u_idle - 3.0, -92.0));
+        bridges.push((u_idle, -64.0, u_idle - 1.2, -73.0, 6.05));
     }
     // South Wing Gates (15 gates)
     for i in 0..15 {
         let u = -145.0 - i as f64 * 44.5;
         let is_occupied = i % 2 == 0 && i <= 12;
         if is_occupied {
-            bridges.push((u - 10.5, -25.0, u - 3.0, -72.0));
+            bridges.push((u - 10.5, -25.0, u - 3.05, -72.0, 6.00));
         } else {
-            bridges.push((u - 8.0, -25.0, u - 5.0, -56.0));
+            bridges.push((u - 8.0, -25.0, u - 6.5, -39.0, 5.75));
         }
     }
 
-    for &(u_rot, v_wall, u_tip, v_tip) in &bridges {
+    for &(u_rot, v_wall, u_tip, v_tip, tip_h) in &bridges {
         let p_wall = Vec3::from_uvy(u_rot, v_wall, g_y + 6.4);
         let p_rot = Vec3::from_uvy(u_rot, v_wall - 6.5, g_y + 6.4);
-        let p_tip = Vec3::from_uvy(u_tip, v_tip, apron_y + 4.85);
+        let p_tip = Vec3::from_uvy(u_tip, v_tip, apron_y + tip_h);
 
         // Fixed corridor from terminal to rotunda
         opaque.add_oriented_box(
@@ -814,35 +819,40 @@ fn build_boarding_bridges(opaque: &mut MeshBuilder, glass: &mut MeshBuilder, g_y
 
         let mid1 = p_rot.lerp(p_tip, 0.28);
         opaque.add_oriented_box(mid1, side, fwd, local_up, 1.35, l * 0.28, 1.44, body_col, body_mat);
-        let mid2 = p_rot.lerp(p_tip, 0.74);
-        opaque.add_oriented_box(mid2, side, fwd, local_up, 1.22, l * 0.26, 1.32, body_col, body_mat);
-        glass.add_oriented_box(mid2.add(local_up.scale(0.15)), side, fwd, local_up, 1.25, l * 0.22, 0.54, glass_col, glass_mat);
+        let mid2 = p_rot.lerp(p_tip, 0.72);
+        opaque.add_oriented_box(mid2, side, fwd, local_up, 1.22, l * 0.24, 1.32, body_col, body_mat);
+        glass.add_oriented_box(mid2.add(local_up.scale(0.15)), side, fwd, local_up, 1.25, l * 0.20, 0.54, glass_col, glass_mat);
 
-        // Hydraulic lift column + 20-segment smooth steerable rubber bogie tires placed cleanly under tunnel midpoint (away from nose!)
-        let wheel_pos = p_rot.lerp(p_tip, 0.54);
-        let ground_w = Vec3::new(wheel_pos.x, apron_y + 0.62, wheel_pos.z);
-        opaque.add_tube(ground_w, wheel_pos.sub(Vec3::new(0.0, 1.15, 0.0)), 0.28, 0.32, 10, false, trim_col, body_mat);
-        opaque.add_tube(
-            ground_w.sub(side.scale(1.25)),
-            ground_w.add(side.scale(1.25)),
-            0.20, 0.20, 8, true, trim_col, body_mat,
-        );
-        for &ws in &[-1.10, 1.10] {
-            let wc = ground_w.add(side.scale(ws));
+        // Hydraulic lift column + steerable rubber bogie tires ONLY on extended jetbridges (l > 8.0m -> keeps GSE curb spotless!)
+        if l > 8.0 {
+            let bogie_frac = if l > 20.0 { 0.78 } else { 0.55 };
+            let wheel_pos = p_rot.lerp(p_tip, bogie_frac);
+            let ground_w = Vec3::new(wheel_pos.x, apron_y + 0.62, wheel_pos.z);
+            opaque.add_tube(ground_w, wheel_pos.sub(Vec3::new(0.0, 1.15, 0.0)), 0.28, 0.32, 10, false, trim_col, body_mat);
             opaque.add_tube(
-                wc.sub(side.scale(0.22)),
-                wc.add(side.scale(0.22)),
-                0.62, 0.62, 20, true, wheel_col, rubber_mat,
+                ground_w.sub(side.scale(1.25)),
+                ground_w.add(side.scale(1.25)),
+                0.20, 0.20, 8, true, trim_col, body_mat,
             );
-            opaque.add_tube(
-                wc.sub(side.scale(0.24)),
-                wc.add(side.scale(0.24)),
-                0.30, 0.30, 14, true, hub_col, body_mat,
-            );
+            for &ws in &[-1.10, 1.10] {
+                let wc = ground_w.add(side.scale(ws));
+                opaque.add_tube(
+                    wc.sub(side.scale(0.22)),
+                    wc.add(side.scale(0.22)),
+                    0.62, 0.62, 20, true, wheel_col, rubber_mat,
+                );
+                opaque.add_tube(
+                    wc.sub(side.scale(0.24)),
+                    wc.add(side.scale(0.24)),
+                    0.30, 0.30, 14, true, hub_col, body_mat,
+                );
+            }
         }
 
-        // Accordion black rubber aircraft docking canopy at tip
-        opaque.add_oriented_box(p_tip, side, fwd, local_up, 1.38, 0.90, 1.48, wheel_col, rubber_mat);
+        // Realistic metallic boarding cab + slim pleated charcoal rubber bumper collar (NO giant floating black cube!)
+        let cab_c = p_tip.sub(fwd.scale(0.55));
+        opaque.add_oriented_box(cab_c, side, fwd, local_up, 1.28, 0.55, 1.36, body_col, body_mat);
+        opaque.add_oriented_box(p_tip, side, fwd, local_up, 1.26, 0.24, 1.32, trim_col, rubber_mat);
     }
 }
 

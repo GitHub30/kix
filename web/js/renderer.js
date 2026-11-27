@@ -96,10 +96,10 @@ function mat4ViewRotation(yaw, pitch, roll = 0) {
 }
 
 /// Pack an 80-byte GPU InstanceData matching Rust math::make_instance_mat 1:1 (exact f64 RTC subtraction!)
-function packPlayerInstanceData(plane, cam, timeSec, outF32) {
-  const sy = Math.sin(plane.yaw), cy = Math.cos(plane.yaw);
-  const sp = Math.sin(plane.pitch), cp = Math.cos(plane.pitch);
-  const sr = Math.sin(plane.roll), cr = Math.cos(plane.roll);
+function packEntityInstanceData(ent, cam, timeSec, outF32) {
+  const sy = Math.sin(ent.yaw), cy = Math.cos(ent.yaw);
+  const sp = Math.sin(ent.pitch || 0), cp = Math.cos(ent.pitch || 0);
+  const sr = Math.sin(ent.roll || 0), cr = Math.cos(ent.roll || 0);
 
   const r00 = cy * cr + sy * sp * sr;
   const r01 = -cy * sr + sy * sp * cr;
@@ -114,14 +114,14 @@ function packPlayerInstanceData(plane, cam, timeSec, outF32) {
   outF32[0] = r00; outF32[1] = r10; outF32[2] = r20; outF32[3] = 0;
   outF32[4] = r01; outF32[5] = r11; outF32[6] = r21; outF32[7] = 0;
   outF32[8] = r02; outF32[9] = r12; outF32[10] = r22; outF32[11] = 0;
-  outF32[12] = plane.x - cam.x;
-  outF32[13] = plane.y - cam.y;
-  outF32[14] = plane.z - cam.z;
+  outF32[12] = ent.x - cam.x;
+  outF32[13] = ent.y - cam.y;
+  outF32[14] = ent.z - cam.z;
   outF32[15] = 1;
-  outF32[16] = timeSec;
-  outF32[17] = plane.throttle;
-  outF32[18] = plane.liveryId;
-  outF32[19] = plane.gearRetract;
+  outF32[16] = ent.extra0 !== undefined && ent.extra0 !== null ? ent.extra0 : timeSec;
+  outF32[17] = ent.extra1 !== undefined ? ent.extra1 : (ent.throttle ?? 0);
+  outF32[18] = ent.extra2 !== undefined ? ent.extra2 : (ent.liveryId ?? 0);
+  outF32[19] = ent.extra3 !== undefined ? ent.extra3 : (ent.gearRetract ?? 0);
 }
 
 /// Orthographic Shadow Matrix in Camera-Relative Space (WebGPU Z in [0..1], near=0, far=1)
@@ -574,8 +574,8 @@ export class WebGPURenderer {
   }
 
   uploadInstances(instBuf, drawInfosBuf) {
-    // Always reserve +80 bytes at end of GPU storage buffer for zero-latency GTA6 player aircraft!
-    const neededBytes = instBuf.byteLength + 160;
+    // Always reserve +16*80 bytes at end of GPU storage buffer for zero-latency GTA6 entities (player, cars, aircraft)!
+    const neededBytes = instBuf.byteLength + 16 * 80;
     if (neededBytes > this.instanceCapacityBytes) {
       this.instanceCapacityBytes = Math.max(neededBytes * 2, 65536);
       this.instanceBuf.destroy();
@@ -664,33 +664,42 @@ export class WebGPURenderer {
     this.bgComposite = mkPostBg(this.hdrResolveView, this.bloomViewA);
   }
 
-  render(cam, timeSec, hourOfDay, playerPlane = null) {
+  render(cam, timeSec, hourOfDay, extraOrPlane = null) {
     if (!this.ready || this.staticLayers.length === 0) return;
 
     const atmo = computeAtmosphere(hourOfDay);
     const aspect = this.width / this.height;
     const fov = (cam.fovDeg || 52) * Math.PI / 180;
-    const near = playerPlane ? 0.35 : Math.max(0.22, Math.min(2.5, 0.22 + Math.max(0, cam.y - 8.0) * 0.012));
+    const near = Math.max(0.18, Math.min(2.2, 0.18 + Math.max(0, cam.y - 7.5) * 0.010));
     const proj = mat4PerspectiveRevZ(fov, aspect, near);
     const view = mat4ViewRotation(cam.yaw, cam.pitch, cam.roll || 0);
     const vp = mat4Mul(proj, view);
     const invVp = mat4Invert(vp);
 
-    // Zero-latency direct GPU upload of player's piloted aircraft in exact f64 RTC coordinates!
-    let playerMod = null;
-    const playerSlotIdx = this.aiInstanceCount;
-    if (playerPlane && !playerPlane.hideMesh && this.dynModels[playerPlane.modelId]) {
-      packPlayerInstanceData(playerPlane, cam, timeSec, this.playerInstF32);
-      this.device.queue.writeBuffer(this.instanceBuf, playerSlotIdx * 80, this.playerInstF32);
-      playerMod = this.dynModels[playerPlane.modelId];
+    // Zero-latency direct GPU upload of GTA6 entities (playable character, persistent cars, piloted/parked aircraft)!
+    const rawList = Array.isArray(extraOrPlane)
+      ? extraOrPlane
+      : (extraOrPlane && !extraOrPlane.hideMesh ? [extraOrPlane] : []);
+    const extraDraws = [];
+    const baseSlot = this.aiInstanceCount;
+    const maxExtra = Math.min(16, rawList.length);
+    for (let i = 0; i < maxExtra; i++) {
+      const ent = rawList[i];
+      if (!ent || ent.hideMesh) continue;
+      const mod = this.dynModels[ent.modelId];
+      if (!mod || mod.indexCount <= 0) continue;
+      const slot = baseSlot + extraDraws.length;
+      packEntityInstanceData(ent, cam, timeSec, this.playerInstF32);
+      this.device.queue.writeBuffer(this.instanceBuf, slot * 80, this.playerInstF32);
+      extraDraws.push({ mod, slot });
     }
 
     // Camera forward vector for shadow frustum centering
     const fwdX = Math.sin(cam.yaw) * Math.cos(cam.pitch);
     const fwdZ = -Math.cos(cam.yaw) * Math.cos(cam.pitch);
 
-    // 2-Cascade directional shadow matrices (Cascade 0: crisp 175m close detail; Cascade 1: 2600m full airport!)
-    const lightVp0 = mat4ShadowOrtho(atmo.sunDir, 175, 1400, [fwdX * 85, -Math.min(cam.y, 120) * 0.5, fwdZ * 85]);
+    // 2-Cascade directional shadow matrices (Cascade 0: razor-sharp 68m close detail; Cascade 1: 2600m full airport!)
+    const lightVp0 = mat4ShadowOrtho(atmo.sunDir, 68, 900, [fwdX * 32, -Math.min(cam.y, 70) * 0.4, fwdZ * 32]);
     const lightVp1 = mat4ShadowOrtho(atmo.sunDir, 2600, 5200, [fwdX * 900, -cam.y * 0.6, fwdZ * 900]);
 
     const f = this.frameUniformData;
@@ -753,10 +762,10 @@ export class WebGPURenderer {
             calls++;
           }
         }
-        if (playerMod && playerMod.indexCount > 0) {
-          sp.setVertexBuffer(0, playerMod.vb);
-          sp.setIndexBuffer(playerMod.ib, 'uint32');
-          sp.drawIndexed(playerMod.indexCount, 1, 0, 0, playerSlotIdx);
+        for (const ed of extraDraws) {
+          sp.setVertexBuffer(0, ed.mod.vb);
+          sp.setIndexBuffer(ed.mod.ib, 'uint32');
+          sp.drawIndexed(ed.mod.indexCount, 1, 0, 0, ed.slot);
           calls++;
         }
         sp.end();
@@ -802,10 +811,10 @@ export class WebGPURenderer {
         calls++;
       }
     }
-    if (playerMod && playerMod.indexCount > 0) {
-      mainPass.setVertexBuffer(0, playerMod.vb);
-      mainPass.setIndexBuffer(playerMod.ib, 'uint32');
-      mainPass.drawIndexed(playerMod.indexCount, 1, 0, 0, playerSlotIdx);
+    for (const ed of extraDraws) {
+      mainPass.setVertexBuffer(0, ed.mod.vb);
+      mainPass.setIndexBuffer(ed.mod.ib, 'uint32');
+      mainPass.drawIndexed(ed.mod.indexCount, 1, 0, 0, ed.slot);
       calls++;
     }
 

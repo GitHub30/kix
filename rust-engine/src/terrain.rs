@@ -23,17 +23,8 @@ pub fn build_terrain(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder) {
     // 4. Concrete Aprons (T1 airside apron, Cargo apron, Connecting taxiway apron, T2 OSM aprons, Landside tarmac)
     build_aprons(opaque, elev);
 
-    // 5. All 370 real OSM Taxiways (shoulders + asphalt + centerline markings via shader)
-    // Clean vertical layering above island turf (0.00m) and aprons (+0.12m) eliminates Z-fighting at all altitudes!
-    let tw_sh_col = pack_rgba8(78, 82, 86, 255);
-    let tw_sh_mat = pack_mat(MAT_ARCH, 0.88, 0.0, 0.0);
-    let tw_col = pack_rgba8(58, 62, 68, 255);
-    let tw_mat = pack_mat(MAT_TAXIWAY, 0.80, 0.0, 0.0);
-    for &(start, len) in TAXIWAY_RANGES {
-        let slice = &TAXIWAY_PTS[start as usize..(start + len) as usize];
-        opaque.add_ribbon_xz(slice, elev + 0.17, 16.5, tw_sh_col, tw_sh_mat);
-        opaque.add_ribbon_xz(slice, elev + 0.21, 11.5, tw_col, tw_mat);
-    }
+    // 5. All 370 real OSM Taxiways — Chaikin-smoothed arcs, circular junction shoulder fillets, per-side junction throat edge masking, and continuous centerlines!
+    build_all_taxiways(opaque, elev);
 
     // 6. Runways 06R/24L (3500x60m) & 06L/24R (4000x60m) + Blast Pads + Exact ICAO Markings + Lighting + ALS Sea Piers
     build_runways_and_lights(opaque, emissive, elev);
@@ -280,12 +271,30 @@ fn build_aprons(opaque: &mut MeshBuilder, elev: f64) {
     // 6. Terminal 1 Landside Complex (Station, Aeroplaza, Parking P1-P4, Control Tower compound, Curbside roads)
     add_uv_rect(opaque, -580.0, 1180.0, 35.0, 480.0, y_land, landside_col, landside_mat);
 
-    // 7. Aircraft gate stand safety boxes & yellow nose-wheel lead-in lines at T1 & T2
+    // 7. Aircraft gate stand safety boxes, ICAO black-bordered yellow lead-in lines, red equipment restraint lines & apron service road!
     let yellow_col = pack_rgba8(236, 188, 30, 255);
     let red_col = pack_rgba8(212, 48, 42, 255);
-    let line_mat = pack_mat(MAT_ARCH, 0.65, 0.0, 0.0);
+    let white_col = pack_rgba8(236, 240, 244, 255);
+    let black_col = pack_rgba8(24, 26, 30, 255);
+    let line_mat = pack_mat(MAT_MARKING, 0.65, 0.0, 0.0);
 
-    for g in GATES {
+    let add_stripe = |op: &mut MeshBuilder, a: Vec3, b: Vec3, y_m: f64, hw: f64, col: u32| {
+        let d = b.sub(a);
+        let l = d.len();
+        if l < 0.2 { return; }
+        let dir = d.scale(1.0 / l);
+        let side = Vec3::new(-dir.z, 0.0, dir.x);
+        op.add_quad_up(
+            Vec3::new(a.x - side.x * hw, y_m, a.z - side.z * hw),
+            Vec3::new(b.x - side.x * hw, y_m, b.z - side.z * hw),
+            Vec3::new(b.x + side.x * hw, y_m, b.z + side.z * hw),
+            Vec3::new(a.x + side.x * hw, y_m, a.z + side.z * hw),
+            [0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0],
+            col, line_mat,
+        );
+    };
+
+    for (gi, g) in GATES.iter().enumerate() {
         let p0 = Vec3::from_mm(g[0], 0, g[1]);
         let p1 = Vec3::from_mm(g[2], 0, g[3]);
         let d = p1.sub(p0);
@@ -295,31 +304,377 @@ fn build_aprons(opaque: &mut MeshBuilder, elev: f64) {
         }
         let dir = d.scale(1.0 / len);
         let side = Vec3::new(-dir.z, 0.0, dir.x);
-        let y_mark = y_apron + 0.030;
+        let y_mark = y_apron + 0.028 + (gi % 8) as f64 * 0.0004;
 
-        // Yellow center lead-in line (0.30m wide)
-        let hw = 0.15;
-        opaque.add_quad_up(
-            Vec3::new(p0.x - side.x * hw, y_mark, p0.z - side.z * hw),
-            Vec3::new(p1.x - side.x * hw, y_mark, p1.z - side.z * hw),
-            Vec3::new(p1.x + side.x * hw, y_mark, p1.z + side.z * hw),
-            Vec3::new(p0.x + side.x * hw, y_mark, p0.z + side.z * hw),
-            [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0],
-            yellow_col, line_mat,
-        );
+        // ICAO black backing border + crisp yellow center lead-in line!
+        add_stripe(opaque, p0, p1, y_mark - 0.001, 0.36, black_col);
+        add_stripe(opaque, p0, p1, y_mark, 0.20, yellow_col);
 
         // Red nose-wheel stop bar perpendicular near nose
         let stop_p = p0.lerp(p1, 0.85);
-        let sw = 2.8;
-        let sl = 0.24;
-        opaque.add_quad_up(
-            Vec3::new(stop_p.x - side.x * sw - dir.x * sl, y_mark + 0.004, stop_p.z - side.z * sw - dir.z * sl),
-            Vec3::new(stop_p.x - side.x * sw + dir.x * sl, y_mark + 0.004, stop_p.z - side.z * sw + dir.z * sl),
-            Vec3::new(stop_p.x + side.x * sw + dir.x * sl, y_mark + 0.004, stop_p.z + side.z * sw + dir.z * sl),
-            Vec3::new(stop_p.x + side.x * sw - dir.x * sl, y_mark + 0.004, stop_p.z + side.z * sw - dir.z * sl),
-            [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0],
-            red_col, line_mat,
-        );
+        add_stripe(opaque, stop_p.sub(side.scale(2.8)), stop_p.add(side.scale(2.8)), y_mark + 0.003, 0.28, red_col);
+    }
+
+    // 8. Authentic T1 Main Apron Airside Vehicle Service Road + Red Equipment Restraint Envelopes + Apron-to-Grass Verge Curb!
+    let y_svc = y_apron + 0.030;
+    // Relocated dual white-bordered airside GSE service roadway cleanly underneath elevated PBB tunnels (v = -76.5 .. -85.5m, ZERO bogie obstructions!)
+    for &(rv, hw, col) in &[(-76.5, 0.22, white_col), (-81.0, 0.14, yellow_col), (-85.5, 0.22, white_col)] {
+        add_stripe(opaque, Vec3::from_uvy(-240.0, rv, 0.0), Vec3::from_uvy(420.0, rv, 0.0), y_svc, hw, col);
+    }
+    // Weathered dark-grey concrete verge curb along T1 & Cargo airside apron-to-grass boundary (v = -340m, smooths concrete-to-turf edge!)
+    let curb_col = pack_rgba8(110, 114, 112, 255);
+    add_uv_rect(opaque, -1620.0, 1020.0, -341.2, -339.8, y_apron + 0.004, curb_col, landside_mat);
+    // Red ICAO Equipment Restraint Safety Boxes + Black-Bordered Yellow Lead-In Lines at Prime T1 Main Gates!
+    for &ug in &[-42.0, 46.0, 134.0, 210.0] {
+        // Bold black-bordered yellow stand centerline leading right into nose gear!
+        add_stripe(opaque, Vec3::from_uvy(ug, -172.0, 0.0), Vec3::from_uvy(ug, -104.0, 0.0), y_svc + 0.001, 0.36, black_col);
+        add_stripe(opaque, Vec3::from_uvy(ug, -172.0, 0.0), Vec3::from_uvy(ug, -104.0, 0.0), y_svc + 0.002, 0.20, yellow_col);
+        // Red nose-wheel stop bar & red aircraft safety clearance envelope box!
+        add_stripe(opaque, Vec3::from_uvy(ug - 3.6, -109.5, 0.0), Vec3::from_uvy(ug + 3.6, -109.5, 0.0), y_svc + 0.004, 0.28, red_col);
+        add_stripe(opaque, Vec3::from_uvy(ug - 24.0, -100.5, 0.0), Vec3::from_uvy(ug + 24.0, -100.5, 0.0), y_svc + 0.003, 0.22, red_col);
+        add_stripe(opaque, Vec3::from_uvy(ug - 24.0, -100.5, 0.0), Vec3::from_uvy(ug - 24.0, -162.0, 0.0), y_svc + 0.003, 0.22, red_col);
+        add_stripe(opaque, Vec3::from_uvy(ug + 24.0, -100.5, 0.0), Vec3::from_uvy(ug + 24.0, -162.0, 0.0), y_svc + 0.003, 0.22, red_col);
+    }
+}
+
+/// 3-pass Chaikin corner-smoothing subdivision on OSM taxiway polylines (turns sharp fillets into silky <=2° circular arcs!)
+fn smooth_taxiway_polyline(pts_mm: &[[i32; 2]]) -> Vec<[f64; 2]> {
+    let mut cur: Vec<[f64; 2]> = pts_mm.iter().map(|p| [p[0] as f64 * 0.001, p[1] as f64 * 0.001]).collect();
+    if cur.len() < 3 {
+        return cur;
+    }
+    for _ in 0..3 {
+        let mut next = Vec::with_capacity(cur.len() * 2);
+        next.push(cur[0]);
+        for i in 0..(cur.len() - 1) {
+            let a = cur[i];
+            let b = cur[i + 1];
+            let seg_len = (b[0] - a[0]).hypot(b[1] - a[1]);
+            // Only corner-cut curved/short segments (< 65m); preserve crisp long straight tangent runs!
+            if seg_len < 65.0 {
+                if i > 0 {
+                    next.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25]);
+                }
+                if i + 1 < cur.len() - 1 {
+                    next.push([a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]);
+                }
+            } else {
+                if i > 0 {
+                    next.push([a[0] + (b[0] - a[0]) * (12.0 / seg_len), a[1] + (b[1] - a[1]) * (12.0 / seg_len)]);
+                }
+                if i + 1 < cur.len() - 1 {
+                    next.push([b[0] - (b[0] - a[0]) * (12.0 / seg_len), b[1] - (b[1] - a[1]) * (12.0 / seg_len)]);
+                }
+            }
+        }
+        next.push(cur[cur.len() - 1]);
+        cur = next;
+    }
+    cur
+}
+
+/// Subdivide any polyline segment longer than `max_seg` so taxiway junction edge masks break crisply right at each throat!
+fn subdivide_polyline(pts: &[[f64; 2]], max_seg: f64) -> Vec<[f64; 2]> {
+    if pts.len() < 2 {
+        return pts.to_vec();
+    }
+    let mut out = Vec::with_capacity(pts.len() * 2);
+    out.push(pts[0]);
+    for i in 0..(pts.len() - 1) {
+        let a = pts[i];
+        let b = pts[i + 1];
+        let seg_len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let steps = (seg_len / max_seg).ceil().max(1.0) as usize;
+        for s in 1..=steps {
+            let f = s as f64 / steps as f64;
+            out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+        }
+    }
+    out
+}
+
+#[inline]
+fn point_seg_dist_sq(px: f64, pz: f64, ax: f64, az: f64, bx: f64, bz: f64) -> f64 {
+    let abx = bx - ax;
+    let abz = bz - az;
+    let l2 = abx * abx + abz * abz;
+    if l2 < 1e-9 {
+        let dx = px - ax;
+        let dz = pz - az;
+        return dx * dx + dz * dz;
+    }
+    let t = (((px - ax) * abx + (pz - az) * abz) / l2).clamp(0.0, 1.0);
+    let dx = px - (ax + t * abx);
+    let dz = pz - (az + t * abz);
+    dx * dx + dz * dz
+}
+
+/// Build all 370 real OSM taxiways with:
+/// - 3-pass Chaikin arcs + 6m segment subdivision
+/// - Circular 16.2m asphalt shoulder fillets at every branching/merging junction node (eliminates sharp V-notches!)
+/// - Per-side exact junction throat edge masking (thresh = 10.9m < 11.5m half-width: preserves unbroken grass-side edges
+///   and colinear OSM way splits while cleanly opening intersecting taxiway mouths, runway entries & apron boundaries!)
+/// - Layered straight trunks + dedicated elevated continuous yellow centerline ribbons (ZERO Z-fighting or jagged yellow overlaps!)
+fn build_all_taxiways(opaque: &mut MeshBuilder, elev: f64) {
+    let twy_col = pack_rgba8(62, 65, 70, 255);
+    let twy_mat = pack_mat(MAT_TAXIWAY, 0.80, 0.0, 0.0);
+    let half_w = 11.5_f64;
+    let n_twy = TAXIWAY_RANGES.len();
+
+    let mut polys: Vec<Vec<[f64; 2]>> = Vec::with_capacity(n_twy);
+    let mut aabbs: Vec<[f64; 4]> = Vec::with_capacity(n_twy);
+    let mut is_trunk: Vec<bool> = Vec::with_capacity(n_twy);
+
+    for &(start, len) in TAXIWAY_RANGES {
+        let slice = &TAXIWAY_PTS[start as usize..(start + len) as usize];
+        let smooth = smooth_taxiway_polyline(slice);
+        let sub = subdivide_polyline(&smooth, 4.0);
+        let mut min_x = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut min_z = f64::INFINITY;
+        let mut max_z = f64::NEG_INFINITY;
+        let mut tot_l = 0.0f64;
+        for (i, p) in sub.iter().enumerate() {
+            if p[0] < min_x { min_x = p[0]; }
+            if p[0] > max_x { max_x = p[0]; }
+            if p[1] < min_z { min_z = p[1]; }
+            if p[1] > max_z { max_z = p[1]; }
+            if i > 0 {
+                tot_l += (p[0] - sub[i - 1][0]).hypot(p[1] - sub[i - 1][1]);
+            }
+        }
+        let end_d = if sub.len() >= 2 {
+            let a = sub[0];
+            let b = sub[sub.len() - 1];
+            (b[0] - a[0]).hypot(b[1] - a[1])
+        } else {
+            0.0
+        };
+        is_trunk.push(tot_l > 90.0 && end_d / tot_l.max(1.0) > 0.96);
+        aabbs.push([min_x - 14.0, max_x + 14.0, min_z - 14.0, max_z + 14.0]);
+        polys.push(sub);
+    }
+
+    let near_other_taxiway = |px: f64, pz: f64, skip_ti: usize, thresh_sq: f64| -> bool {
+        for tj in 0..n_twy {
+            if tj == skip_ti {
+                continue;
+            }
+            let bb = aabbs[tj];
+            if px < bb[0] || px > bb[1] || pz < bb[2] || pz > bb[3] {
+                continue;
+            }
+            let pts = &polys[tj];
+            for k in 0..pts.len().saturating_sub(1) {
+                if point_seg_dist_sq(px, pz, pts[k][0], pts[k][1], pts[k + 1][0], pts[k + 1][1]) < thresh_sq {
+                    return true;
+                }
+            }
+        }
+        false
+    };
+
+    // 1. Place smooth 13.6m circular asphalt shoulder fillets at every taxiway branch/junction node (smooths sharp inner grass V-corners!)
+    let mut fillet_centers: Vec<[f64; 2]> = Vec::new();
+    let n_up = Vec3::new(0.0, 1.0, 0.0);
+    for ti in 0..n_twy {
+        let pts = &polys[ti];
+        if pts.len() < 2 {
+            continue;
+        }
+        for &ep in &[pts[0], pts[pts.len() - 1]] {
+            if near_other_taxiway(ep[0], ep[1], ti, 13.5 * 13.5) {
+                let mut dup = false;
+                for fc in &fillet_centers {
+                    let dx = ep[0] - fc[0];
+                    let dz = ep[1] - fc[1];
+                    if dx * dx + dz * dz < 8.5 * 8.5 {
+                        dup = true;
+                        break;
+                    }
+                }
+                if !dup {
+                    fillet_centers.push(ep);
+                    let y_f = elev + 0.190 + (fillet_centers.len() % 6) as f64 * 0.0004;
+                    let segs = 20usize;
+                    let r_f = 13.6_f64;
+                    // UV [0.55, 0.0]: pure matching weathered taxiway asphalt rounding concave junction V-corners!
+                    let c_idx = opaque.push_v(Vec3::new(ep[0], y_f, ep[1]), n_up, [0.55, 0.0], twy_col, twy_mat);
+                    let base = opaque.vertices.len() as u32;
+                    for k in 0..segs {
+                        let ang = (k as f64 / segs as f64) * std::f64::consts::TAU;
+                        let (sa, ca) = ang.sin_cos();
+                        opaque.push_v(Vec3::new(ep[0] + ca * r_f, y_f, ep[1] + sa * r_f), n_up, [0.55, 0.0], twy_col, twy_mat);
+                    }
+                    for k in 0..segs as u32 {
+                        let next = (k + 1) % segs as u32;
+                        opaque.push_tri(c_idx, base + next, base + k);
+                    }
+                }
+            }
+        }
+    }
+
+    // Helper: test whether an outer double-yellow edge vertex lies inside an intersecting taxiway throat, runway, or deep concrete apron
+    // (v > -312.0 keeps unbroken continuous double-yellow edge markings all the way around curved taxiways bordering T1 apron at v ≈ -340m!)
+    let edge_keep_at = |p: Vec3, ti: usize| -> f32 {
+        let u = p.x * AXIS_UX + p.z * AXIS_UZ;
+        let v = p.x * AXIS_VX + p.z * AXIS_VZ;
+        // Inside Runway 06R/24L or 06L/24R shoulder corridor
+        if ((v + 597.97).abs() < 40.5 && u > -2160.0 && u < 1660.0)
+            || ((v - 1701.35).abs() < 40.5 && u > -2460.0 && u < 1960.0)
+        {
+            return 0.0;
+        }
+        // Deep inside T1 / Cargo concrete apron (v > -312.0) or T2 apron (preserves continuous outer curve along v ≈ -340m!)
+        if (v > -312.0 && v < 36.0 && u > -1620.0 && u < 1020.0)
+            || (v > 845.0 && v < 1289.0 && u > -1039.0 && u < -311.0)
+        {
+            return 0.0;
+        }
+        // Inside intersecting taxiway asphalt throat (11.15m < 11.5m half-width -> clean crisp throat opening!)
+        if near_other_taxiway(p.x, p.z, ti, 11.15 * 11.15) {
+            return 0.0;
+        }
+        1.0
+    };
+
+    // 2. Emit all 370 full-width asphalt ribbons (uv.y = 0.0 -> pure asphalt!), dedicated elevated outer double-yellow edge strips
+    //    (y = elev + 0.214m -> strictly ABOVE all asphalt layers so overlapping ribbons NEVER clip or slice outer edge lines!),
+    //    and dedicated elevated continuous yellow centerlines (y = elev + 0.218m)!
+    for ti in 0..n_twy {
+        let pts = &polys[ti];
+        if pts.len() < 2 {
+            continue;
+        }
+        let dy_tw = (ti % 12) as f64 * 0.0005;
+        let y_asph = if is_trunk[ti] {
+            elev + 0.205 + (ti % 8) as f64 * 0.0005
+        } else {
+            elev + 0.195 + dy_tw
+        };
+        let y_edge = elev + 0.214 + (ti % 8) as f64 * 0.0003;
+        let y_center = elev + 0.218 + (ti % 12) as f64 * 0.0004;
+
+        let mut rights: Vec<Vec3> = Vec::with_capacity(pts.len());
+        let mut eff_ws: Vec<f64> = Vec::with_capacity(pts.len());
+        let mut keep_ls: Vec<f32> = Vec::with_capacity(pts.len());
+        let mut keep_rs: Vec<f32> = Vec::with_capacity(pts.len());
+
+        let base_a = opaque.vertices.len() as u32;
+        for i in 0..pts.len() {
+            let p = Vec3::new(pts[i][0], y_asph, pts[i][1]);
+            let d_prev = if i > 0 {
+                p.sub(Vec3::new(pts[i - 1][0], y_asph, pts[i - 1][1])).norm()
+            } else {
+                Vec3::new(0.0, 0.0, 0.0)
+            };
+            let d_next = if i + 1 < pts.len() {
+                Vec3::new(pts[i + 1][0], y_asph, pts[i + 1][1]).sub(p).norm()
+            } else {
+                Vec3::new(0.0, 0.0, 0.0)
+            };
+            let tangent = if i == 0 {
+                d_next
+            } else if i + 1 == pts.len() {
+                d_prev
+            } else {
+                let s = d_prev.add(d_next);
+                if s.len() > 1e-5 { s.norm() } else { d_next }
+            };
+            let right = Vec3::new(-tangent.z, 0.0, tangent.x).norm();
+            let miter_cos = if i > 0 && i + 1 < pts.len() {
+                let r_next = Vec3::new(-d_next.z, 0.0, d_next.x);
+                right.dot(r_next).abs().max(0.55)
+            } else {
+                1.0
+            };
+            let eff_w = (half_w / miter_cos).min(half_w * 1.55);
+            let p_l = p.sub(right.scale(eff_w));
+            let p_r = p.add(right.scale(eff_w));
+            rights.push(right);
+            eff_ws.push(eff_w);
+            keep_ls.push(edge_keep_at(p_l, ti));
+            keep_rs.push(edge_keep_at(p_r, ti));
+            // Pure weathered asphalt ribbon (uv.y = 0.0 so outer double-yellow is drawn cleanly on the elevated y_edge pass!)
+            opaque.push_v(p_l, n_up, [-1.0, 0.0], twy_col, twy_mat);
+            opaque.push_v(p_r, n_up, [ 1.0, 0.0], twy_col, twy_mat);
+        }
+        for i in 0..(pts.len() - 1) as u32 {
+            let a = base_a + i * 2;
+            let b = a + 1;
+            let c = a + 2;
+            let d = a + 3;
+            opaque.push_tri(a, b, c);
+            opaque.push_tri(b, d, c);
+        }
+
+        // Dedicated elevated black-bordered double-yellow outer edge strips (ax in [0.818..0.958], y = elev + 0.214m!)
+        // Only emitted along exposed outer boundaries (keep == 1.0 at both endpoints) -> NEVER buried by intersecting asphalt!
+        for &side_sgn in &[-1.0_f64, 1.0_f64] {
+            let keeps = if side_sgn < 0.0 { &keep_ls } else { &keep_rs };
+            for i in 0..(pts.len() - 1) {
+                if keeps[i] < 0.5 || keeps[i + 1] < 0.5 {
+                    continue;
+                }
+                let p0 = Vec3::new(pts[i][0], y_edge, pts[i][1]);
+                let p1 = Vec3::new(pts[i + 1][0], y_edge, pts[i + 1][1]);
+                let r0 = rights[i];
+                let r1 = rights[i + 1];
+                let w0 = eff_ws[i];
+                let w1 = eff_ws[i + 1];
+                let u_in = 0.818_f64;
+                let u_out = 0.958_f64;
+                let (a, b, c, d, uva, uvb, uvc, uvd) = if side_sgn < 0.0 {
+                    (
+                        p0.sub(r0.scale(w0 * u_out)),
+                        p0.sub(r0.scale(w0 * u_in)),
+                        p1.sub(r1.scale(w1 * u_out)),
+                        p1.sub(r1.scale(w1 * u_in)),
+                        [-u_out as f32, 1.0],
+                        [-u_in as f32, 1.0],
+                        [-u_out as f32, 1.0],
+                        [-u_in as f32, 1.0],
+                    )
+                } else {
+                    (
+                        p0.add(r0.scale(w0 * u_in)),
+                        p0.add(r0.scale(w0 * u_out)),
+                        p1.add(r1.scale(w1 * u_in)),
+                        p1.add(r1.scale(w1 * u_out)),
+                        [u_in as f32, 1.0],
+                        [u_out as f32, 1.0],
+                        [u_in as f32, 1.0],
+                        [u_out as f32, 1.0],
+                    )
+                };
+                let va = opaque.push_v(a, n_up, uva, twy_col, twy_mat);
+                let vb = opaque.push_v(b, n_up, uvb, twy_col, twy_mat);
+                let vc = opaque.push_v(c, n_up, uvc, twy_col, twy_mat);
+                let vd = opaque.push_v(d, n_up, uvd, twy_col, twy_mat);
+                opaque.push_tri(va, vb, vc);
+                opaque.push_tri(vb, vd, vc);
+            }
+        }
+
+        // Dedicated continuous 0.60m black-bordered yellow centerline ribbon cleanly above all asphalt junctions!
+        let base_c = opaque.vertices.len() as u32;
+        for i in 0..pts.len() {
+            let p = Vec3::new(pts[i][0], y_center, pts[i][1]);
+            let right = rights[i];
+            let miter_scale = (eff_ws[i] / half_w).min(1.55);
+            let eff_w = 0.60 * miter_scale;
+            opaque.push_v(p.sub(right.scale(eff_w)), n_up, [-0.052, 0.0], twy_col, twy_mat);
+            opaque.push_v(p.add(right.scale(eff_w)), n_up, [ 0.052, 0.0], twy_col, twy_mat);
+        }
+        for i in 0..(pts.len() - 1) as u32 {
+            let a = base_c + i * 2;
+            let b = a + 1;
+            let c = a + 2;
+            let d = a + 3;
+            opaque.push_tri(a, b, c);
+            opaque.push_tri(b, d, c);
+        }
     }
 }
 

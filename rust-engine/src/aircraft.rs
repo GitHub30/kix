@@ -1,22 +1,15 @@
-//! Ultra-detailed, individual non-voxel smooth lofted aircraft, trains, GSE vehicles,
-//! and marine vessels + 60Hz real-time KIX 10-airline traffic simulation.
+//! Ultra-high-poly, CAD-grade photorealistic commercial airliners (64-segment smooth fuselages,
+//! type-specific asymmetric C2 airliner noses, flush multi-pane 3D cockpit windshields, wiper arms,
+//! pitot probes, 36-segment acoustic turbofans with 24 twisted fan blades, supercritical wings,
+//! blended winglets, dorsal fin fillets, 28-segment radial tires & oleo struts) + 60Hz KIX traffic sim.
 //!
-//! 6 Individually Sculpted Commercial Airframe Models (1mm-precision non-mirrored 2K PBR UV Atlas):
-//! - Model 0:  Boeing 787-9/10 Dreamliner (ANA, Singapore Airlines, Korean Air)
-//! - Model 1:  Airbus A350-900 (JAL, Vietnam Airlines, Cathay Pacific — Zorro mask & blended winglets)
-//! - Model 2:  Boeing 777-300ER Heavy (Emirates — massive GE90 nacelles, triple-axle 6-wheel bogies)
-//! - Model 3:  Airbus A321LR (Peach Aviation — KIX Terminal 2 signature LCC, tall sharklets)
-//! - Model 14: Airbus A320 (VietJet Air — sleek narrowbody with sharklets & CFM56 nacelles)
+//! 6 Individually Sculpted High-Poly Commercial Airframe Models (1mm-precision non-mirrored 2K PBR UV Atlas):
+//! - Model 0:  Boeing 787-9/10 Dreamliner (ANA, Singapore Airlines, Korean Air — laminar teardrop nose & 4-pane panoramic cockpit)
+//! - Model 1:  Airbus A350-900 (JAL, Vietnam Airlines, Cathay Pacific — curved A350 nose, flush Zorro mask & blended winglets)
+//! - Model 2:  Boeing 777-300ER Heavy (Emirates — proud Boeing brow nose, massive GE90 nacelles, 6-wheel triple bogies)
+//! - Model 3:  Airbus A321LR (Peach Aviation — plump Airbus narrowbody nose, 6-pane cockpit & tall sharklets)
+//! - Model 14: Airbus A320 (VietJet Air — sleek Airbus narrowbody w/ sharklets & CFM56 nacelles)
 //! - Model 15: Boeing 777F Freighter (FedEx Express — KIX North Pacific Cargo Hub widebody freighter)
-//!
-//! Ground, Rail & Maritime Fleet (Models 4..13 preserved identically for Humans 10..13):
-//! - Model 4:  Pushback Towing Tractor
-//! - Model 5:  Airport Limousine Bus
-//! - Model 6:  JR West Haruka 281-Series Express Train
-//! - Model 7:  Nankai Rapi:t 50000-Series Express Train
-//! - Model 8:  T1 AGT Wing Shuttle Train
-//! - Model 9:  Osaka Bay Cargo Ship
-//! - Models 10..13: High-detail articulated Humans (built in humans.rs)
 
 use crate::map_data::{AXIS_UX, AXIS_UZ, AXIS_VX, AXIS_VZ, GATES, ISLAND_ELEV_MM};
 use crate::math::{make_instance_mat, pack_mat, pack_rgba8, smoothstep, Vec3};
@@ -54,7 +47,16 @@ fn pack_part_mat(mat_id: u8, roughness: f32, metallic: f32, part_id: u8) -> u32 
 #[derive(Clone, Copy, Debug)]
 pub struct InstanceData {
     pub model: [f32; 16], // 64 bytes: camera-relative (RTC) TRS matrix
-    pub extra: [f32; 4],  // 16 bytes: x=anim_phase, y=throttle_or_emissive, z=livery_id (0..9), w=gear_retract (0=down, 1=up) / human_mode
+    pub extra: [f32; 4],  // 16 bytes: x=anim_phase, y=throttle_or_emissive, z=livery_id (0..9), w=gear_retract / human_mode
+}
+
+/// Authentic airframe-specific nose & cockpit aerodynamic CAD family!
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum NoseStyle {
+    A350, // Smooth curved Airbus A350 brow + flush black wraparound Zorro mask + sleek radome
+    B787, // Continuous laminar-flow Boeing 787 teardrop parabola + 4 panoramic flush cockpit panes
+    B777, // Classic proud Boeing 777 forehead brow + 6-pane flat-angled windshield + plump radome
+    A320, // Plump rounded Airbus A320/A321 forehead + 6-pane cockpit + compact rounded radome
 }
 
 /// Individual commercial airframe dimensions & aerodynamic geometry parameters (in real meters!).
@@ -76,66 +78,202 @@ pub struct AircraftSpec {
     pub chevron_nozzle: bool,
     pub zorro_mask: bool,
     pub triple_bogie: bool,
+    pub nose_style: NoseStyle,
 }
 
-/// Build an ultra-detailed, 1mm-precision UV-mapped non-voxel commercial jetliner in local coordinates:
+/// Build an ultra-high-poly, 1mm-precision CAD-grade commercial jetliner in local coordinates:
 /// +Z = Forward (Nose), +Y = Up (Wheels rest on Y=0.000m!), +X = Port (Left), -X = Starboard (Right).
-///
-/// 2048x1024 Texture Atlas Regions (with 4px bleed-proof gutters):
-/// - Port Fuselage (+X):        x=[0..2048],    y=[2..318]     (u = 1 - t_nose, v = orthographic side y)
-/// - Starboard Fuselage (-X):   x=[0..2048],    y=[324..636]   (u = t_nose,     v = orthographic side y)
-/// - Port Tail Fin (+X):        x=[4..508],     y=[644..1020]  (orthographic side profile, leading LEFT)
-/// - Starboard Tail Fin (-X):   x=[516..1020],  y=[644..1020]  (orthographic side profile, leading RIGHT)
-/// - Engine Nacelle Port (+X):  x=[1028..1532], y=[644..828]   (intake LEFT, exhaust RIGHT)
-/// - Engine Nacelle Stbd (-X):  x=[1028..1532], y=[836..1020]  (exhaust LEFT, intake RIGHT)
-/// - Main Wings & H-Stab:       x=[1540..2044], y=[644..828]   (chord trailing->leading, span root->tip)
-/// - Winglets / Sharklets:      x=[1540..2044], y=[836..1020]  (chord trailing->leading, height root->tip)
 pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
-    let mut m = MeshBuilder::with_capacity(6800, 22000);
+    let mut m = MeshBuilder::with_capacity(24000, 72000);
     let livery_mat = pack_mat(MAT_AIRCRAFT_LIVERY, 0.14, 0.18, 0.0);
-    let metal_mat = pack_mat(MAT_TRUSS, 0.20, 0.88, 0.0);
-    let gear_metal_mat = pack_part_mat(MAT_TRUSS, 0.22, 0.88, PART_GEAR);
+    let metal_mat = pack_mat(MAT_TRUSS, 0.18, 0.88, 0.0);
+    let gear_metal_mat = pack_part_mat(MAT_TRUSS, 0.12, 0.90, PART_GEAR);
+    let gear_paint_mat = pack_part_mat(MAT_AIRCRAFT, 0.34, 0.06, PART_GEAR);
     let gear_tire_mat = pack_part_mat(MAT_ARCH, 0.84, 0.05, PART_GEAR);
-    let dark_mat = pack_mat(MAT_ARCH, 0.72, 0.08, 0.0);
-    let glass_mat = pack_mat(MAT_GLASS, 0.04, 0.38, 0.0);
+    let dark_mat = pack_mat(MAT_ARCH, 0.36, 0.12, 0.0);
+    let mullion_matte_mat = pack_mat(MAT_ARCH, 0.86, 0.02, 0.0);
+    let zorro_gloss_mat = pack_mat(MAT_AIRCRAFT, 0.14, 0.08, 0.0);
+    let glass_mat = pack_mat(MAT_GLASS, 0.03, 0.42, 0.0);
     let exhaust_mat = pack_part_mat(MAT_EMISSIVE, 0.20, 0.0, PART_EXHAUST);
     let strobe_mat = pack_part_mat(MAT_EMISSIVE, 0.15, 0.0, PART_STROBE);
     let gear_light_mat = pack_part_mat(MAT_EMISSIVE, 0.15, 0.0, PART_GEAR);
     let white = pack_rgba8(255, 255, 255, 255);
-    let chrome_col = pack_rgba8(218, 224, 232, 255);
-    let tire_col = pack_rgba8(26, 28, 32, 255);
-    let dark_core = pack_rgba8(30, 34, 40, 255);
+    let chrome_col = pack_rgba8(220, 226, 234, 255);
+    let tire_col = pack_rgba8(24, 26, 30, 255);
+    let sidewall_col = pack_rgba8(34, 37, 42, 255);
+    let dark_core = pack_rgba8(26, 30, 36, 255);
     let wing_metal_col = pack_rgba8(216, 220, 226, 255);
 
     let y_fuse = spec.gear_h + spec.radius_y;
     let half_l = spec.length * 0.5;
 
-    // Exact smooth aerodynamic fuselage loft profile (rx_scale, ry_scale, y_shift) at t in [0..1] (0=tail, 1=nose)
-    let fuse_prof = |t: f64| -> (f64, f64, f64) {
+    // Monotone Fritsch-Carlson cubic Hermite (PCHIP) spline: 100% C1 smooth, ZERO overshoot, ZERO forehead creases!
+    // Left endpoint slope = 0 (exact C2 join to cylindrical cabin); right endpoint slope = secant (exact hemispherical radome cap in f = sin(s * PI/2)!).
+    let eval_pchip = |xs: &[f64; 8], ys: &[f64; 8], x: f64| -> f64 {
+        let xc = x.clamp(xs[0], xs[7]);
+        let mut d = [0.0f64; 7];
+        for i in 0..7 {
+            d[i] = (ys[i + 1] - ys[i]) / (xs[i + 1] - xs[i]);
+        }
+        let mut m_tan = [0.0f64; 8];
+        m_tan[0] = 0.0; // Exact horizontal tangent joining constant fuselage barrel!
+        for i in 1..7 {
+            if d[i - 1] * d[i] > 0.0 {
+                let w1 = 2.0 * (xs[i + 1] - xs[i]) + (xs[i] - xs[i - 1]);
+                let w2 = (xs[i + 1] - xs[i]) + 2.0 * (xs[i] - xs[i - 1]);
+                m_tan[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+            }
+        }
+        m_tan[7] = d[6];
+        let mut idx = 0usize;
+        while idx < 6 && xc > xs[idx + 1] {
+            idx += 1;
+        }
+        let h = xs[idx + 1] - xs[idx];
+        let u = (xc - xs[idx]) / h;
+        let u2 = u * u;
+        let u3 = u2 * u;
+        let h00 = 2.0 * u3 - 3.0 * u2 + 1.0;
+        let h10 = u3 - 2.0 * u2 + u;
+        let h01 = -2.0 * u3 + 3.0 * u2;
+        let h11 = u3 - u2;
+        h00 * ys[idx] + h10 * h * m_tan[idx] + h01 * ys[idx + 1] + h11 * h * m_tan[idx + 1]
+    };
+
+    // Exact 1mm blueprint nose control curves in s = asin(f)/(PI/2) (sleek aerodynamic crown taper, ZERO Beluga forehead bulge!)
+    const NOSE_S: [f64; 8] = [0.00, 0.14, 0.28, 0.40, 0.50, 0.65, 0.82, 1.00];
+    let (nose_len_m, yt_pts, yb_pts, rx_pts): (f64, [f64; 8], [f64; 8], [f64; 8]) = match spec.nose_style {
+        NoseStyle::A350 => (
+            9.20, // Sleek Airbus A350-900 aerodynamic crown & streamlined chin (matching JAL & Vietnam photos!)
+            [1.00, 0.94, 0.80, 0.60, 0.38, 0.17, 0.01, -0.18],
+            [-1.00, -0.98, -0.93, -0.85, -0.73, -0.57, -0.38, -0.18],
+            [1.00, 0.98, 0.92, 0.81, 0.66, 0.45, 0.25, 0.00],
+        ),
+        NoseStyle::B787 => (
+            10.20, // Iconic continuous laminar-flow Boeing 787 Dreamliner teardrop with straight sleek belly!
+            [1.00, 0.92, 0.76, 0.54, 0.32, 0.12, -0.02, -0.18],
+            [-1.00, -0.97, -0.90, -0.80, -0.68, -0.52, -0.34, -0.18],
+            [1.00, 0.97, 0.89, 0.77, 0.62, 0.40, 0.22, 0.00],
+        ),
+        NoseStyle::B777 => (
+            8.90, // Classic Boeing 777-300ER balanced forehead + crisp nose cone!
+            [1.00, 0.96, 0.85, 0.64, 0.36, 0.15, 0.01, -0.20],
+            [-1.00, -0.98, -0.94, -0.86, -0.76, -0.60, -0.40, -0.20],
+            [1.00, 0.98, 0.93, 0.83, 0.67, 0.45, 0.25, 0.00],
+        ),
+        NoseStyle::A320 => (
+            5.20, // Authentic slender compact Airbus A320/A321LR nose matching Peach & VietJet photos!
+            [1.00, 0.95, 0.83, 0.63, 0.38, 0.17, 0.02, -0.17],
+            [-1.00, -0.98, -0.93, -0.85, -0.73, -0.57, -0.38, -0.17],
+            [1.00, 0.98, 0.93, 0.83, 0.67, 0.46, 0.25, 0.00],
+        ),
+    };
+    let nose_t0 = (1.0 - nose_len_m / spec.length).clamp(0.825, 0.895);
+
+    // Exact C1/C2-continuous asymmetric fuselage envelope: (rx_scale, y_top_frac, y_bot_frac) at t in [0..1]!
+    // GUARANTEED ZERO STEP CLIFF: at t=nose_t0, rx_s=1.0, y_top=+1.0, y_bot=-1.0 with zero first derivative!
+    let fuse_bounds = |t: f64| -> (f64, f64, f64) {
         if t < 0.24 {
             let u = (t / 0.24).clamp(0.0, 1.0);
-            let prof = (1.0 - (1.0 - u).powf(1.85)).max(0.0).powf(0.58).max(0.078);
-            let upsweep = (1.0 - u).powf(1.62) * spec.radius_y * 0.56;
-            (prof, prof * 0.94, upsweep)
-        } else if t > 0.80 {
-            // Sleek authentic Boeing/Airbus forehead taper & pointed-oval aerodynamic radome cone!
-            let f = ((t - 0.80) / 0.20).clamp(0.0, 1.0);
-            let prof_x = (1.0 - f.powf(1.95)).max(0.0).powf(0.54).max(0.025);
-            let prof_y = (1.0 - f.powf(1.85)).max(0.0).powf(0.52).max(0.025);
-            let droop = -f.powf(1.45) * spec.radius_y * 0.40;
-            (prof_x, prof_y * 0.95, droop)
+            let prof = (1.0 - (1.0 - u).powf(1.90)).max(0.0).powf(0.56).max(0.072);
+            let upsweep = (1.0 - u).powf(1.70) * 0.54;
+            let ry_s = prof * 0.96;
+            (prof, upsweep + ry_s, upsweep - ry_s)
+        } else if t > nose_t0 {
+            let f = ((t - nose_t0) / (1.0 - nose_t0)).clamp(0.0, 1.0);
+            let s = f.asin() / std::f64::consts::FRAC_PI_2;
+            let rx_s = eval_pchip(&NOSE_S, &rx_pts, s).max(0.0);
+            let yt = eval_pchip(&NOSE_S, &yt_pts, s);
+            let yb = eval_pchip(&NOSE_S, &yb_pts, s);
+            (rx_s, yt, yb.min(yt))
         } else {
-            (1.0, 1.0, 0.0)
+            (1.0, 1.0, -1.0)
         }
     };
 
-    // --- 1. Split Port (+X) & Starboard (-X) Smooth 36-Station Fuselage (Zero Mirroring, C1 Seamless Normals!) ---
-    let t_stations: &[f64] = &[
-        0.000, 0.018, 0.042, 0.072, 0.105, 0.140, 0.175, 0.210, 0.240,
-        0.300, 0.365, 0.430, 0.495, 0.560, 0.625, 0.690, 0.755, 0.800,
-        0.832, 0.862, 0.888, 0.912, 0.934, 0.954, 0.971, 0.984, 0.994, 1.000,
-    ];
-    let n_half = 20usize; // 20 smooth angular subdivisions per side (40 segments full circumference!)
+    // Exact 3D surface evaluation on Port (+1) or Starboard (-1) side for any (t in [0..1], phi in [-PI/2..+PI/2])
+    let fuse_pt = |t: f64, phi: f64, side_sgn: f64| -> Vec3 {
+        let z = -half_l + t * spec.length;
+        let (rx_s, yt_f, yb_f) = fuse_bounds(t);
+        let rx = spec.radius_x * rx_s;
+        let yc = y_fuse + 0.5 * (yt_f + yb_f) * spec.radius_y;
+        let ry = 0.5 * (yt_f - yb_f) * spec.radius_y;
+        let (sp, cp) = phi.sin_cos();
+        Vec3::new(side_sgn * cp * rx, yc + sp * ry, z)
+    };
+
+    // Exact smooth CAD outward surface normal (parameterized cleanly in s near radome apex -> ZERO equator specular pinch!)
+    let fuse_normal = |t: f64, phi: f64, side_sgn: f64| -> Vec3 {
+        if t >= 0.9996 {
+            return Vec3::new(0.0, 0.0, 1.0);
+        }
+        let dphi = 0.012;
+        let p0 = (phi - dphi).max(-std::f64::consts::FRAC_PI_2);
+        let p1 = (phi + dphi).min(std::f64::consts::FRAC_PI_2);
+        let dp_dphi = fuse_pt(t, p1, side_sgn).sub(fuse_pt(t, p0, side_sgn));
+        let dp_dt = if t > nose_t0 + 0.001 {
+            let f = ((t - nose_t0) / (1.0 - nose_t0)).clamp(0.0, 1.0);
+            let s = f.asin() / std::f64::consts::FRAC_PI_2;
+            let ds = 0.004;
+            let s0 = (s - ds).max(0.0);
+            let s1 = (s + ds).min(0.9998);
+            let t0 = nose_t0 + (1.0 - nose_t0) * (s0 * std::f64::consts::FRAC_PI_2).sin();
+            let t1 = nose_t0 + (1.0 - nose_t0) * (s1 * std::f64::consts::FRAC_PI_2).sin();
+            fuse_pt(t1, phi, side_sgn).sub(fuse_pt(t0, phi, side_sgn))
+        } else {
+            let dt = 0.0012;
+            let t0 = (t - dt).max(0.0);
+            let t1 = (t + dt).min(0.9998);
+            fuse_pt(t1, phi, side_sgn).sub(fuse_pt(t0, phi, side_sgn))
+        };
+        let n_raw = if side_sgn > 0.0 {
+            dp_dphi.cross(dp_dt)
+        } else {
+            dp_dt.cross(dp_dphi)
+        };
+        let len = n_raw.len();
+        let mut n = if len > 1e-8 {
+            n_raw.scale(1.0 / len)
+        } else {
+            Vec3::new(0.0, 0.0, 1.0)
+        };
+        if phi.abs() > std::f64::consts::FRAC_PI_2 - 0.002 {
+            n.x = 0.0;
+            n = n.norm();
+        }
+        // Smoothly converge normals to exact (0,0,+1) over final 3% of hemispherical radome apex
+        if t > nose_t0 {
+            let f = ((t - nose_t0) / (1.0 - nose_t0)).clamp(0.0, 1.0);
+            let s = f.asin() / std::f64::consts::FRAC_PI_2;
+            if s > 0.94 {
+                let w = smoothstep(0.94, 1.0, s);
+                n = n.lerp(Vec3::new(0.0, 0.0, 1.0), w).norm();
+            }
+        }
+        n
+    };
+
+    // --- 1. Ultra-High-Poly 76-Station x 64-Segment Smooth CAD Fuselage (44 dense nose rings right to radome apex!) ---
+    let mut t_stations: Vec<f64> = Vec::with_capacity(78);
+    // Tailcone: 15 smooth stations from 0.000 to 0.240
+    for i in 0..15 {
+        let u = i as f64 / 15.0;
+        t_stations.push(0.24 * u.powf(1.12));
+    }
+    // Constant cylindrical cabin barrel: 16 stations from 0.240 to nose_t0
+    for i in 0..16 {
+        let u = i as f64 / 16.0;
+        t_stations.push(0.24 + (nose_t0 - 0.24) * u);
+    }
+    // Ultra-dense nose & hemispherical radome cap: 44 stations uniformly in s (f = sin(s * PI/2))!
+    let nose_steps = 44usize;
+    for i in 0..=nose_steps {
+        let s = i as f64 / nose_steps as f64;
+        let f = (s * std::f64::consts::FRAC_PI_2).sin();
+        t_stations.push(nose_t0 + (1.0 - nose_t0) * f);
+    }
+
+    let n_half = 32usize; // 32 smooth angular subdivisions per side = 64 segments full circumference!
 
     for &is_port in &[true, false] {
         let side_sgn = if is_port { 1.0f64 } else { -1.0f64 };
@@ -146,49 +284,29 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         let mut uvs: Vec<Vec<[f32; 2]>> = Vec::with_capacity(t_stations.len());
         let mut norms: Vec<Vec<Vec3>> = Vec::with_capacity(t_stations.len());
 
-        for &t in t_stations {
-            let z = -half_l + t * spec.length;
-            let (rx_s, ry_s, y_shift) = fuse_prof(t);
-            let rx = spec.radius_x * rx_s;
-            let ry = spec.radius_y * ry_s;
-            // Longitudinal slope for accurate nose/tailcone normal tilt
-            let dt = 0.004;
-            let (rx_a, _, ys_a) = fuse_prof((t - dt).max(0.0));
-            let (rx_b, _, ys_b) = fuse_prof((t + dt).min(1.0));
-            let dr_dz = ((rx_b - rx_a) * spec.radius_x) / ((2.0 * dt) * spec.length).max(0.05);
-            let dy_dz = (ys_b - ys_a) / ((2.0 * dt) * spec.length).max(0.05);
-
-            // Port (+X): u=0 at nose (t=1), u=1 at tail (t=0) -> text reads left-to-right from nose!
-            // Starboard (-X): u=0 at tail (t=0), u=1 at nose (t=1) -> text reads left-to-right from tail!
+        for &t in &t_stations {
+            let (_, yt_f, yb_f) = fuse_bounds(t);
+            let y_shift_f = 0.5 * (yt_f + yb_f);
+            let ry_s = 0.5 * (yt_f - yb_f);
             let u_coord = if is_port { (1.0 - t) as f32 } else { t as f32 };
+
+            // Local cross-section UV center & radius so upswept tailcone & drooped radome preserve 100% of livery sweeps!
+            let y_uv_center = y_fuse + y_shift_f * spec.radius_y * 0.88;
+            let r_uv_eff = spec.radius_y * (0.14 + 0.86 * ry_s.max(0.02));
 
             let mut row_p = Vec::with_capacity(n_half + 1);
             let mut row_uv = Vec::with_capacity(n_half + 1);
             let mut row_n = Vec::with_capacity(n_half + 1);
 
-            // Local cross-section UV center & radius so upswept tailcone & drooped nose NEVER clip livery belly sweeps!
-            let y_uv_center = y_fuse + y_shift * 0.88;
-            let r_uv_eff = spec.radius_y * (0.14 + 0.86 * ry_s);
-
             for k in 0..=n_half {
-                // phi goes +PI/2 (top crown) -> 0 (side equator) -> -PI/2 (bottom keel)
                 let phi = std::f64::consts::FRAC_PI_2 - (k as f64 / n_half as f64) * std::f64::consts::PI;
-                let (sp, cp) = phi.sin_cos();
-                let px = side_sgn * cp * rx;
-                let py = y_fuse + y_shift + sp * ry;
-
-                // Exact analytical outward surface normal (identical at crown/keel seam on both halves!)
-                let nx = side_sgn * cp / rx.max(0.05);
-                let ny = sp / ry.max(0.05);
-                let nz = -dr_dz / rx.max(0.05) - ny * dy_dz;
-                let n = Vec3::new(nx, ny, nz).norm();
-
-                // Local orthographic vertical mapping: v=0.0 is ALWAYS dorsal crown, v=0.5 centerline, v=1.0 ventral keel!
-                let y_rel_norm = ((py - y_uv_center) / r_uv_eff).clamp(-1.0, 1.0);
+                let p = fuse_pt(t, phi, side_sgn);
+                let n = fuse_normal(t, phi, side_sgn);
+                let y_rel_norm = ((p.y - y_uv_center) / r_uv_eff).clamp(-1.0, 1.0);
                 let v_local = 0.5 - 0.5 * y_rel_norm;
                 let v_coord = (v_top + v_local * v_span) as f32;
 
-                row_p.push(Vec3::new(px, py, z));
+                row_p.push(p);
                 row_uv.push([u_coord, v_coord]);
                 row_n.push(n);
             }
@@ -199,22 +317,23 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         m.add_loft_grid_uv(&grid, &uvs, &norms, white, livery_mat);
     }
 
-    // Closed radome nose tip cap & APU titanium tailpipe nozzle
+    // APU titanium tailpipe nozzle at extreme tailcone apex
     {
-        let (rx_t, _ry_t, ys_t) = fuse_prof(0.0);
+        let (rx_t, yt_t, yb_t) = fuse_bounds(0.0);
+        let ys_t = 0.5 * (yt_t + yb_t) * spec.radius_y;
         m.add_tube(
             Vec3::new(0.0, y_fuse + ys_t, -half_l + 0.15),
-            Vec3::new(0.0, y_fuse + ys_t, -half_l - 0.25),
+            Vec3::new(0.0, y_fuse + ys_t, -half_l - 0.28),
             (spec.radius_x * rx_t * 0.85).max(0.16),
-            (spec.radius_x * rx_t * 0.52).max(0.11),
-            12, true, pack_rgba8(96, 102, 110, 255), metal_mat,
+            (spec.radius_x * rx_t * 0.50).max(0.11),
+            16, true, pack_rgba8(96, 102, 110, 255), metal_mat,
         );
     }
 
     // Smooth aerodynamic lower wing-box belly fairing (UV-mapped directly to fuselage belly color!)
     {
-        let f_rows = 10usize;
-        let f_cols = 14usize;
+        let f_rows = 14usize;
+        let f_cols = 18usize;
         let f_rx = spec.radius_x * 1.13;
         let f_ry = spec.radius_y * 0.44;
         let f_rz = spec.length * 0.20;
@@ -255,72 +374,212 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         }
     }
 
-    // --- 2. Compact Flush 3D Surface-Conforming Cockpit Windshield (+ Sleek A350 Black Zorro Mask!) ---
-    let surf_pt = |ang: f64, y_rel_frac: f64, pad: f64| -> Vec3 {
-        let y_abs = y_fuse + y_rel_frac * spec.radius_y;
-        let max_x = (1.0 - y_rel_frac * y_rel_frac).max(0.05).sqrt() * spec.radius_x * 0.95;
-        let x_abs = ang.sin() * max_x;
-        let mut lo = 0.800;
-        let mut hi = 0.996;
-        for _ in 0..16 {
+    // --- 2. Ultra-Precision Flush 3D Sculpted Multi-Pane Cockpit Windshield + Wipers + Pitot Probes! ---
+    // Authentic real CAD window heights & aft reach + matte-black 14-seg mullions at pad 0.0115m (ZERO Z-fighting sparkles!)
+    let (y_sill_base, y_brow_base, f_rear_bot, f_rear_top, airbus_chamfer) = match spec.nose_style {
+        NoseStyle::A350 => (0.150_f64, 0.315_f64, 0.500_f64, 0.485_f64, 0.042_f64),
+        NoseStyle::B787 => (0.145_f64, 0.345_f64, 0.485_f64, 0.470_f64, 0.000_f64),
+        NoseStyle::B777 => (0.140_f64, 0.335_f64, 0.495_f64, 0.465_f64, 0.000_f64), // Angled aft edge (not 90-deg cliff!)
+        NoseStyle::A320 => (0.145_f64, 0.325_f64, 0.505_f64, 0.495_f64, 0.125_f64), // Unmistakable A320 window #3 bevel!
+    };
+
+    let win_surface = |u_side: f64, v: f64, side_sgn: f64, pad: f64| -> (Vec3, Vec3) {
+        let chamfer = if spec.nose_style == NoseStyle::A320 {
+            airbus_chamfer * ((u_side - 0.68) / 0.32).clamp(0.0, 1.0)
+        } else {
+            airbus_chamfer * smoothstep(0.72, 1.0, u_side)
+        };
+        let sill_u = y_sill_base - 0.012 * u_side + chamfer;
+        let brow_u = y_brow_base - 0.012 * u_side;
+        let y_target_f = (sill_u + (brow_u - sill_u) * v).clamp(-0.12, 0.92);
+
+        // Exact bisection on monotone decreasing yt(s) finds front centerline intersection (phi = +PI/2, x = 0)!
+        let mut lo = 0.04_f64;
+        let mut hi = 0.96_f64;
+        for _ in 0..15 {
             let mid = 0.5 * (lo + hi);
-            let (rx, ry, ys) = fuse_prof(mid);
-            let a_x = (spec.radius_x * rx).max(0.06);
-            let a_y = (spec.radius_y * ry).max(0.06);
-            let dx = x_abs / a_x;
-            let dy = (y_abs - (y_fuse + ys)) / a_y;
-            if dx * dx + dy * dy <= 1.0 {
+            if eval_pchip(&NOSE_S, &yt_pts, mid) > y_target_f {
                 lo = mid;
             } else {
                 hi = mid;
             }
         }
-        let z = -half_l + lo * spec.length;
-        let n_out = Vec3::new(x_abs / spec.radius_x, y_rel_frac, 0.65 * ang.cos().max(0.15)).norm();
-        Vec3::new(x_abs, y_abs, z).add(n_out.scale(pad))
+        let f_front = (0.5 * (lo + hi) * std::f64::consts::FRAC_PI_2).sin();
+        let f_rear = f_rear_bot + (f_rear_top - f_rear_bot) * v;
+        let f_loc = (f_front + (f_rear - f_front) * u_side.powf(1.14)).clamp(0.24, 0.94);
+        let t = nose_t0 + (1.0 - nose_t0) * f_loc;
+
+        let (_, yt_f, yb_f) = fuse_bounds(t);
+        let yc_f = 0.5 * (yt_f + yb_f);
+        let ry_f = (0.5 * (yt_f - yb_f)).max(0.05);
+
+        let sin_phi = ((y_target_f - yc_f) / ry_f).clamp(-0.98, 0.99995);
+        let phi = sin_phi.asin();
+        let p = fuse_pt(t, phi, side_sgn);
+        let n = fuse_normal(t, phi, side_sgn);
+        (p.add(n.scale(pad)), n)
     };
 
-    let win_col = if spec.zorro_mask { pack_rgba8(6, 10, 16, 255) } else { pack_rgba8(10, 18, 28, 255) };
-    let frame_col = if spec.zorro_mask { pack_rgba8(10, 12, 16, 255) } else { pack_rgba8(226, 232, 238, 255) };
-    let y_bot_f = 0.125;
-    let y_top_f = 0.285;
+    // Slightly lighter deep sapphire glass inside glossy piano-black A350 Zorro mask so raccoon band pops unmistakably!
+    let win_col = if spec.zorro_mask { pack_rgba8(18, 32, 48, 255) } else { pack_rgba8(9, 17, 28, 255) };
+    let zorro_col = pack_rgba8(6, 8, 12, 255);
+    // Matte charcoal-black aerospace rubber window seal mullions (ZERO glaring white specular sparkles!)
+    let frame_col = pack_rgba8(12, 14, 18, 255);
+    let dark_trim_col = pack_rgba8(14, 18, 24, 255);
+    let pitot_steel = pack_rgba8(78, 84, 92, 255);
+    let pitot_mat = pack_mat(MAT_TRUSS, 0.36, 0.78, 0.0);
+
+    // A. Bold Glossy Piano-Black Airbus A350 Sweeping Curved "Zorro" Mask (u in 0..1.16, v_half = 0.84*ell -> iconic raccoon mask!)
     if spec.zorro_mask {
-        // Signature Airbus A350 sleek compact wraparound black "Zorro / Raccoon" cockpit mask!
-        for k in -5..5 {
-            let a0 = (k as f64 / 5.0) * 0.86;
-            let a1 = ((k + 1) as f64 / 5.0) * 0.86;
-            let p0 = surf_pt(a0, y_bot_f - 0.036, 0.016);
-            let p1 = surf_pt(a1, y_bot_f - 0.036, 0.016);
-            let p2 = surf_pt(a1, y_top_f + 0.036, 0.016);
-            let p3 = surf_pt(a0, y_top_f + 0.036, 0.016);
-            m.add_quad(p0, p1, p2, p3, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], frame_col, dark_mat);
-        }
-    }
-    for k in -5..5 {
-        let a0 = (k as f64 / 5.0) * 0.78;
-        let a1 = ((k + 1) as f64 / 5.0) * 0.78;
-        let p0 = surf_pt(a0, y_bot_f, 0.028);
-        let p1 = surf_pt(a1, y_bot_f, 0.028);
-        let p2 = surf_pt(a1, y_top_f, 0.028);
-        let p3 = surf_pt(a0, y_top_f, 0.028);
-        m.add_quad(p0, p1, p2, p3, [0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0], win_col, glass_mat);
-        m.add_tube(p0, p1, 0.020, 0.020, 5, true, frame_col, metal_mat);
-        m.add_tube(p3, p2, 0.020, 0.020, 5, true, frame_col, metal_mat);
-        if k == -5 || k == -3 || k == 0 || k == 3 {
-            m.add_tube(p0, p3, 0.032, 0.032, 6, true, frame_col, metal_mat);
-        }
-        if k == 4 {
-            m.add_tube(p1, p2, 0.032, 0.032, 6, true, frame_col, metal_mat);
+        for &side_sgn in &[1.0f64, -1.0f64] {
+            let nu = 26usize;
+            let nv = 10usize;
+            let mut zg = Vec::with_capacity(nu + 1);
+            let mut zuv = Vec::with_capacity(nu + 1);
+            let mut znm = Vec::with_capacity(nu + 1);
+            for iu in 0..=nu {
+                let u = (iu as f64 / nu as f64) * 1.16;
+                // Smooth bold elliptical curve sweeping cleanly around the aft end of A350 cockpit windows!
+                let u_round = ((u - 0.86) / 0.30).clamp(0.0, 1.0);
+                let ell = (1.0 - u_round * u_round).max(0.001).sqrt();
+                let v_mid = 0.50 + 0.08 * u_round;
+                let v_half = 0.84 * ell;
+                let v_lo = v_mid - v_half;
+                let v_hi = v_mid + v_half;
+                let mut rp = Vec::with_capacity(nv + 1);
+                let mut ruv = Vec::with_capacity(nv + 1);
+                let mut rn = Vec::with_capacity(nv + 1);
+                for iv in 0..=nv {
+                    let vf = iv as f64 / nv as f64;
+                    let v = v_lo + (v_hi - v_lo) * vf;
+                    let (p, n) = win_surface(u.min(1.15), v, side_sgn, 0.0028);
+                    rp.push(p);
+                    ruv.push([u as f32, vf as f32]);
+                    rn.push(n);
+                }
+                zg.push(rp);
+                zuv.push(ruv);
+                znm.push(rn);
+            }
+            if side_sgn < 0.0 {
+                zg.reverse(); zuv.reverse(); znm.reverse();
+            }
+            m.add_loft_grid_uv(&zg, &zuv, &znm, zorro_col, zorro_gloss_mat);
         }
     }
 
-    // Subtle dorsal SATCOM Wi-Fi radome hump mapped to dorsal livery UV so it matches every airline's top fuselage paint!
-    {
-        let sr = 6usize;
-        let sc = 12usize;
+    // B. Ultra-Flush High-Res Curved Glass Panes (4 panoramic rounded-corner panes on B787, 6 panes on A350/B777/A320!)
+    let pane_splits: &[f64] = if spec.nose_style == NoseStyle::B787 {
+        &[0.018, 0.49, 0.985]
+    } else {
+        &[0.016, 0.36, 0.68, 0.985]
+    };
+    for &side_sgn in &[1.0f64, -1.0f64] {
+        for w in 0..(pane_splits.len() - 1) {
+            let u0 = pane_splits[w] + 0.005;
+            let u1 = pane_splits[w + 1] - 0.005;
+            let is_last_787 = spec.nose_style == NoseStyle::B787 && w == pane_splits.len() - 2;
+            let nu = 12usize;
+            let nv = 8usize;
+            let mut pg = Vec::with_capacity(nu + 1);
+            let mut puv = Vec::with_capacity(nu + 1);
+            let mut pnm = Vec::with_capacity(nu + 1);
+            for iu in 0..=nu {
+                let fu = iu as f64 / nu as f64;
+                let u = u0 + (u1 - u0) * fu;
+                // Smoothly round aft upper/lower corners on Boeing 787 rear side pane!
+                let (v_lo, v_hi) = if is_last_787 && fu > 0.78 {
+                    let rc = ((fu - 0.78) / 0.22).clamp(0.0, 1.0);
+                    let e = (1.0 - rc * rc).max(0.04).sqrt();
+                    (0.5 - 0.5 * e, 0.5 + 0.5 * e)
+                } else {
+                    (0.0, 1.0)
+                };
+                let mut rp = Vec::with_capacity(nv + 1);
+                let mut ruv = Vec::with_capacity(nv + 1);
+                let mut rn = Vec::with_capacity(nv + 1);
+                for iv in 0..=nv {
+                    let vf = iv as f64 / nv as f64;
+                    let v = v_lo + (v_hi - v_lo) * vf;
+                    let (p, n) = win_surface(u, v, side_sgn, 0.0055);
+                    rp.push(p);
+                    ruv.push([u as f32, vf as f32]);
+                    rn.push(n);
+                }
+                pg.push(rp);
+                puv.push(ruv);
+                pnm.push(rn);
+            }
+            if side_sgn < 0.0 {
+                pg.reverse(); puv.reverse(); pnm.reverse();
+            }
+            m.add_loft_grid_uv(&pg, &puv, &pnm, win_col, glass_mat);
+        }
+
+        // Matte-black 14-segment surface-hugging sculpted mullions at pad 0.0115m (safely 6mm clear of 0.0055m glass -> ZERO Z-fighting!)
+        for (mi, &us) in pane_splits.iter().enumerate() {
+            if spec.nose_style == NoseStyle::B787 && mi == pane_splits.len() - 1 {
+                continue;
+            }
+            let mut prev_m = win_surface(us, 0.0, side_sgn, 0.0115).0;
+            for kv in 1..=14 {
+                let vf = kv as f64 / 14.0;
+                let cur_m = win_surface(us, vf, side_sgn, 0.0115).0;
+                m.add_tube(prev_m, cur_m, 0.014, 0.014, 6, true, frame_col, mullion_matte_mat);
+                prev_m = cur_m;
+            }
+        }
+        let u_frame_max = if spec.nose_style == NoseStyle::B787 { 0.875 } else { 0.985 };
+        for &vr in &[0.0f64, 1.0f64] {
+            let mut prev = win_surface(0.0, vr, side_sgn, 0.0115).0;
+            for k in 1..=18 {
+                let u = (k as f64 / 18.0) * u_frame_max;
+                let cur = win_surface(u, vr, side_sgn, 0.0115).0;
+                m.add_tube(prev, cur, 0.012, 0.012, 5, true, frame_col, mullion_matte_mat);
+                prev = cur;
+            }
+        }
+        if spec.nose_style == NoseStyle::B787 {
+            let mut prev_r = win_surface(0.875, 0.0, side_sgn, 0.0115).0;
+            for ka in 1..=12 {
+                let ang = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (ka as f64 / 12.0);
+                let u_a = 0.875 + 0.098 * ang.cos();
+                let v_a = 0.5 + 0.5 * ang.sin();
+                let cur_r = win_surface(u_a, v_a, side_sgn, 0.0115).0;
+                m.add_tube(prev_r, cur_r, 0.012, 0.012, 5, true, frame_col, mullion_matte_mat);
+                prev_r = cur_r;
+            }
+        }
+        // Crisp parked dark matte cockpit wiper arm curving smoothly above windshield glass (ZERO Z-fighting dots!)
+        let mut prev_w = win_surface(0.04, 0.02, side_sgn, 0.018).0;
+        for kw in 1..=6 {
+            let fw = kw as f64 / 6.0;
+            let cur_w = win_surface(0.04 + 0.24 * fw, 0.02 + 0.12 * fw, side_sgn, 0.018).0;
+            m.add_tube(prev_w, cur_w, 0.011, 0.009, 6, true, dark_trim_col, mullion_matte_mat);
+            prev_w = cur_w;
+        }
+
+        // Flush machined stainless L-shaped Pitot static probes w/ metallic mounting baseplate & compact 0.075m standoff!
+        for &(f_pit, phi_pit) in &[(0.54, -0.32), (0.48, -0.45), (0.40, -0.35)] {
+            let tp = nose_t0 + (1.0 - nose_t0) * f_pit;
+            let p_base = fuse_pt(tp, phi_pit, side_sgn);
+            let n_p = fuse_normal(tp, phi_pit, side_sgn);
+            let p_pad = p_base.add(n_p.scale(0.010));
+            let p_out = p_base.add(n_p.scale(0.075));
+            let p_tip = p_out.add(Vec3::new(0.0, 0.0, 0.20));
+            m.add_tube(p_base, p_pad, 0.040, 0.036, 8, true, pitot_steel, pitot_mat);
+            m.add_tube(p_pad, p_out, 0.012, 0.010, 6, true, pitot_steel, pitot_mat);
+            m.add_tube(p_out, p_tip, 0.010, 0.005, 6, true, pitot_steel, pitot_mat);
+        }
+    }
+
+    // Subtle dorsal SATCOM Wi-Fi radome hump on widebodies ONLY (narrowbody A320/A321LR stays 100% smooth roofline!)
+    if spec.length > 52.0 {
+        let sr = 8usize;
+        let sc = 16usize;
         let s_rx = spec.radius_x * 0.22;
-        let s_ry = spec.radius_y * 0.14;
-        let s_rz = spec.length * 0.045;
+        let s_ry = spec.radius_y * 0.12;
+        let s_rz = spec.length * 0.042;
         let s_cy = y_fuse + spec.radius_y * 0.96;
         let s_cz = -spec.length * 0.12;
         let mut sg = Vec::with_capacity(sr + 1);
@@ -350,49 +609,51 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         }
         m.add_loft_grid_uv(&sg, &suv, &snm, white, livery_mat);
     }
+
     // Red anti-collision beacons (dorsal & belly, pulsing via PART_STROBE!)
     let beacon_red = pack_rgba8(255, 28, 22, 255);
     m.add_ellipsoid(
         Vec3::new(0.0, y_fuse + spec.radius_y + 0.06, spec.length * 0.14),
-        0.11, 0.10, 0.14, 6, 4, 0.0, std::f64::consts::PI, beacon_red, strobe_mat,
+        0.10, 0.09, 0.13, 8, 6, 0.0, std::f64::consts::PI, beacon_red, strobe_mat,
     );
     m.add_ellipsoid(
         Vec3::new(0.0, y_fuse - spec.radius_y - 0.10, -spec.length * 0.02),
-        0.11, 0.10, 0.14, 6, 4, 0.0, std::f64::consts::PI, beacon_red, strobe_mat,
+        0.10, 0.09, 0.13, 8, 6, 0.0, std::f64::consts::PI, beacon_red, strobe_mat,
     );
 
-    // --- 3. Low Belly-Mounted Swept Supercritical Airfoil Main Wings (Clean Rear Visibility + Realistic Thin Foil!) ---
+    // --- 3. High-Poly Swept NASA Supercritical Airfoil Main Wings (20 span stations x 18 foil points!) ---
     let half_span = spec.wingspan * 0.5;
     let sweep_tan = spec.wing_sweep_deg.to_radians().tan();
     let dihed_tan = (spec.wing_dihedral_deg - 1.4).max(2.6).to_radians().tan();
     let root_chord = spec.length * 0.185;
     let tip_chord = root_chord * 0.22;
-    let wing_root_z = spec.length * 0.015;
+    let wing_root_x = spec.radius_x * 0.68;
+    let wing_root_z = spec.length * 0.055;
     let wing_root_y = y_fuse - spec.radius_y * 0.62;
 
     let airfoil: &[(f64, f64)] = &[
-        (0.00, 0.000), (0.20, 0.028), (0.45, 0.064), (0.72, 0.076), (0.92, 0.050), (1.00, 0.006),
-        (0.92, -0.032), (0.72, -0.046), (0.45, -0.036), (0.20, -0.014), (0.00, 0.000),
+        (0.00, 0.000), (0.12, 0.018), (0.26, 0.038), (0.42, 0.060), (0.58, 0.072),
+        (0.74, 0.076), (0.86, 0.064), (0.95, 0.040), (1.00, 0.006),
+        (0.95, -0.024), (0.86, -0.040), (0.74, -0.046), (0.58, -0.042),
+        (0.42, -0.034), (0.26, -0.020), (0.12, -0.008), (0.00, 0.000),
     ];
 
     for &side in &[-1.0f64, 1.0f64] {
-        // Main wing box (UV -> x=[1540..2044], y=[644..828])
-        let stations = 12usize;
+        let stations = 18usize;
         let mut wg: Vec<Vec<Vec3>> = Vec::with_capacity(stations + 1);
         let mut wuv: Vec<Vec<[f32; 2]>> = Vec::with_capacity(stations + 1);
         let mut wnm: Vec<Vec<Vec3>> = Vec::with_capacity(stations + 1);
 
         for i in 0..=stations {
             let f = i as f64 / stations as f64;
-            let span_x = spec.radius_x * 0.68 + f * (half_span - spec.radius_x * 0.68);
+            let span_x = wing_root_x + f * (half_span - wing_root_x);
+            let eff_span = (span_x - wing_root_x).max(0.0);
             let extra_sweep = if spec.raked_tip && f > 0.80 { (f - 0.80) * 6.8 } else { 0.0 };
             let flex_y = f * f * (if spec.raked_tip { 0.55 } else { 0.30 });
             let chord = root_chord * (1.0 - f).powf(0.88) + tip_chord * f;
             let thick = chord * (0.64 - 0.18 * f);
-            let z_te = wing_root_z - root_chord * 0.55 - (span_x * sweep_tan) - extra_sweep;
+            let z_te = wing_root_z - root_chord * 0.55 - (eff_span * sweep_tan) - extra_sweep;
             let y_base = wing_root_y + span_x * dihed_tan + flex_y;
-
-            // Real Boeing 787 / 777F raked wingtips stay authentic clean composite white/grey (NOT dark blue/purple)!
             let v_uv = (644.0 + f * 184.0) / 1024.0;
 
             let mut rp = Vec::with_capacity(airfoil.len());
@@ -403,8 +664,8 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
                 let py = y_base + cy * thick;
                 let pz = z_te + cx * chord;
                 let u_uv = (1540.0 + cx * 504.0) / 2048.0;
-                let ny = if ai <= 5 { 1.0 } else { -1.0 };
-                let nz = if ai == 5 { 0.85 } else if ai == 0 || ai == 10 { -0.6 } else { (cx - 0.4) * 0.25 };
+                let ny = if ai <= 8 { 1.0 } else { -1.0 };
+                let nz = if ai == 8 { 0.90 } else if ai == 0 || ai == 16 { -0.65 } else { (cx - 0.45) * 0.25 };
                 rp.push(Vec3::new(px, py, pz));
                 ruv.push([u_uv as f32, v_uv as f32]);
                 rn.push(Vec3::new(0.0, ny, nz).norm());
@@ -415,22 +676,24 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         }
         m.add_loft_grid_uv(&wg, &wuv, &wnm, white, livery_mat);
 
-        // Blended Curved Winglet / Sharklet (UV -> x=[1540..2044], y=[836..1020] for crisp airline livery tips!)
+        // Smooth High-Poly Curved Scimitar Winglet / Sharklet OR Classic A320 Wingtip Fence (winglet_h < 0)!
         if spec.winglet_h > 0.1 {
             let tip_x = half_span;
-            let tip_z_te = wing_root_z - root_chord * 0.55 - tip_x * sweep_tan;
+            let tip_z_te = wing_root_z - root_chord * 0.55 - (tip_x - wing_root_x) * sweep_tan;
             let tip_y = wing_root_y + tip_x * dihed_tan + 0.30;
-            let wl_h = spec.winglet_h * 0.78;
-            let wl_steps = 5usize;
+            let wl_h = spec.winglet_h * 0.92;
+            let is_a350_scimitar = spec.nose_style == NoseStyle::A350;
+            let wl_steps = 12usize;
             let mut lg = Vec::with_capacity(wl_steps + 1);
             let mut luv = Vec::with_capacity(wl_steps + 1);
             let mut lnm = Vec::with_capacity(wl_steps + 1);
             for step in 0..=wl_steps {
                 let wf = step as f64 / wl_steps as f64;
-                let wx = tip_x + wf.powf(0.85) * 0.85;
-                let wy = tip_y + wf.powf(1.25) * wl_h;
-                let wz_te = tip_z_te - wf * 1.18;
-                let w_ch = tip_chord * (1.0 - 0.54 * wf);
+                // A350 iconic sweeping scimitar curve blends gracefully outward then curves crisply up & aft!
+                let wx = tip_x + if is_a350_scimitar { wf.powf(0.70) * 0.95 } else { wf.powf(0.82) * 0.72 };
+                let wy = tip_y + if is_a350_scimitar { wf.powf(1.38) * wl_h } else { wf.powf(1.22) * wl_h };
+                let wz_te = tip_z_te - wf * (if is_a350_scimitar { 1.45 } else { 1.05 });
+                let w_ch = tip_chord * (1.0 - 0.58 * wf);
                 let v_uv = (836.0 + (1.0 - wf) * 184.0) / 1024.0;
                 let mut rp = Vec::with_capacity(airfoil.len());
                 let mut ruv = Vec::with_capacity(airfoil.len());
@@ -439,7 +702,7 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
                     let thick_off = cy * w_ch * 0.55;
                     rp.push(Vec3::new(side * (wx - thick_off), wy, wz_te + cx * w_ch));
                     ruv.push([((1540.0 + cx * 504.0) / 2048.0) as f32, v_uv as f32]);
-                    let nx_out = if ai <= 5 { -side } else { side };
+                    let nx_out = if ai <= 8 { -side } else { side };
                     rn.push(Vec3::new(nx_out, 0.15, (cx - 0.4) * 0.25).norm());
                 }
                 lg.push(rp);
@@ -447,50 +710,77 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
                 lnm.push(rn);
             }
             m.add_loft_grid_uv(&lg, &luv, &lnm, white, livery_mat);
+        } else if spec.winglet_h < -0.1 {
+            // Classic compact Airbus A320 upper + lower arrowhead wingtip fence (authentic for VietJet VN-A695!)
+            let tip_x = half_span;
+            let tip_z_te = wing_root_z - root_chord * 0.55 - (tip_x - wing_root_x) * sweep_tan;
+            let tip_y = wing_root_y + tip_x * dihed_tan + 0.30;
+            let fh = spec.winglet_h.abs();
+            for &vy in &[-fh * 0.42, fh * 0.58] {
+                let p0 = Vec3::new(side * tip_x, tip_y, tip_z_te);
+                let p1 = Vec3::new(side * tip_x, tip_y, tip_z_te + tip_chord);
+                let p2 = Vec3::new(side * tip_x, tip_y + vy, tip_z_te + tip_chord * 0.32);
+                let p3 = Vec3::new(side * tip_x, tip_y + vy, tip_z_te - tip_chord * 0.08);
+                m.add_quad(p0, p1, p2, p3, [0.76, 0.90], [0.99, 0.90], [0.90, 0.84], [0.76, 0.84], white, livery_mat);
+                m.add_quad(p3, p2, p1, p0, [0.76, 0.84], [0.90, 0.84], [0.99, 0.90], [0.76, 0.90], white, livery_mat);
+            }
         }
 
-        // Under-wing aerodynamic flap-track canoes (3 per wing, flush with wing flex!)
-        for &ff in &[0.34, 0.54, 0.72] {
-            let sx = spec.radius_x * 0.68 + ff * (half_span - spec.radius_x * 0.68);
+        // Under-wing aerodynamic flap-track canoes (4 per wing, smooth 12-seg ellipsoids!)
+        for &ff in &[0.24, 0.42, 0.60, 0.76] {
+            let sx = wing_root_x + ff * (half_span - wing_root_x);
             let ch = root_chord * (1.0 - ff).powf(0.88) + tip_chord * ff;
-            let z_te = wing_root_z - root_chord * 0.55 - sx * sweep_tan;
+            let z_te = wing_root_z - root_chord * 0.55 - (sx - wing_root_x) * sweep_tan;
             let flex_y = ff * ff * (if spec.raked_tip { 0.55 } else { 0.30 });
             let yb = wing_root_y + sx * dihed_tan + flex_y - 0.14;
             m.add_ellipsoid(
                 Vec3::new(side * sx, yb, z_te + ch * 0.18),
                 0.20, 0.20, ch * 0.22,
-                8, 6, 0.0, std::f64::consts::PI,
+                12, 8, 0.0, std::f64::consts::PI,
                 wing_metal_col, pack_mat(MAT_AIRCRAFT, 0.22, 0.20, 0.0),
             );
         }
 
-        // --- 4. Forward-Leading High-Bypass Turbofan Engine Nacelle (Clearly Ahead of Wing LE!) ---
-        let eng_x = side * (half_span * spec.engine_span_frac);
-        let eng_z = wing_root_z + root_chord * 0.44 - eng_x.abs() * sweep_tan * 0.66;
-        let eng_y = wing_root_y + eng_x.abs() * dihed_tan - spec.engine_y_off * 0.88;
+        // --- 4. High-Poly 36-Segment Forward-Mounted Turbofan Engine Nacelle + 24 Twisted Fan Blades! ---
+        // Computed directly from exact wing leading edge at eng_x with authentic forward overhang & open air gap ahead of main gear!
+        let eng_x_abs = half_span * spec.engine_span_frac;
+        let eng_x = side * eng_x_abs;
+        let eff_eng = (eng_x_abs - wing_root_x).max(0.0);
+        let f_eng = (eff_eng / (half_span - wing_root_x)).clamp(0.0, 1.0);
+        let chord_eng = root_chord * (1.0 - f_eng).powf(0.88) + tip_chord * f_eng;
+        let z_te_eng = wing_root_z - root_chord * 0.55 - eff_eng * sweep_tan;
+        let z_le_eng = z_te_eng + chord_eng;
+        let wing_y_eng = wing_root_y + eng_x_abs * dihed_tan + f_eng * f_eng * (if spec.raked_tip { 0.55 } else { 0.30 });
+        let eng_z = z_le_eng + spec.engine_len * 0.44;
+        let eng_y = wing_y_eng - spec.engine_y_off * 0.92;
 
-        // Aerodynamic engine pylon connecting nacelle cleanly back to under-wing spar
-        let py_rings: Vec<Vec<Vec3>> = [0.0, 1.0].iter().map(|&f| {
-            let py = eng_y + spec.engine_r * 0.72 + f * (spec.engine_y_off * 0.88 - spec.engine_r * 0.42);
-            let pz0 = eng_z - spec.engine_len * 0.42 - f * 1.1;
-            let pz1 = eng_z + spec.engine_len * 0.24 - f * 0.4;
-            let pw = 0.26 * (1.0 - 0.2 * f);
+        // Sleek tapered aerodynamic engine pylon blending smoothly from nacelle crown into wing box (ZERO upper-wing poke!)
+        let py_bot = eng_y + spec.engine_r * 0.72;
+        let py_top = (wing_y_eng + 0.02).max(py_bot + 0.24);
+        let pylon_col = pack_rgba8(196, 202, 210, 255);
+        let py_rings: Vec<Vec<Vec3>> = [0.0, 0.5, 1.0].iter().map(|&f| {
+            let py = py_bot + f * (py_top - py_bot);
+            let pz0 = (eng_z - spec.engine_len * 0.44) * (1.0 - f) + (z_te_eng + chord_eng * 0.38) * f;
+            let pz1 = (eng_z + spec.engine_len * 0.18) * (1.0 - f) + (z_le_eng + 0.12) * f;
+            let pw = 0.21 * (1.0 - 0.24 * f);
             let mut r = vec![
                 Vec3::new(eng_x - pw, py, pz0),
+                Vec3::new(eng_x - pw * 0.62, py, pz0 + (pz1 - pz0) * 0.68),
                 Vec3::new(eng_x, py, pz1),
+                Vec3::new(eng_x + pw * 0.62, py, pz0 + (pz1 - pz0) * 0.68),
                 Vec3::new(eng_x + pw, py, pz0),
             ];
             if side < 0.0 { r.reverse(); }
             r
         }).collect();
-        m.add_loft_rings(&py_rings, true, &[wing_metal_col, wing_metal_col], pack_mat(MAT_AIRCRAFT, 0.24, 0.24, 0.0));
+        m.add_loft_rings(&py_rings, true, &[pylon_col, pylon_col, pylon_col], pack_mat(MAT_AIRCRAFT, 0.26, 0.14, 0.0));
 
-        // Outer cowl split cleanly into Port-facing (+X) & Starboard-facing (-X) halves so logos/stars/text NEVER mirror!
+        // Outer cowl: 12 smooth axial stations x 36 circumferential segments with sleeker aerodynamic aft boat-tail taper!
         let cowl_prof: &[(f64, f64)] = &[
-            (-0.52, 0.66), (-0.42, 0.78), (-0.28, 0.90), (-0.08, 0.99),
-            ( 0.12, 1.00), ( 0.32, 0.96), ( 0.45, 0.90), ( 0.50, 0.83),
+            (-0.52, 0.62), (-0.42, 0.72), (-0.28, 0.86), (-0.14, 0.95), (-0.02, 0.99),
+            ( 0.08, 1.00), ( 0.20, 0.99), ( 0.32, 0.96), ( 0.41, 0.93), ( 0.47, 0.89), ( 0.50, 0.83),
         ];
-        let e_half = 14usize;
+        let e_half = 18usize;
         for &face_port in &[true, false] {
             let fsgn = if face_port { 1.0f64 } else { -1.0f64 };
             let v_top = if face_port { 644.0 / 1024.0 } else { 836.0 / 1024.0 };
@@ -499,7 +789,7 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             let mut euv = Vec::with_capacity(cowl_prof.len());
             let mut enm = Vec::with_capacity(cowl_prof.len());
             for &(zf, rf) in cowl_prof {
-                let z_frac = ((zf + 0.52) / 1.02).clamp(0.0, 1.0); // 0=exhaust, 1=intake
+                let z_frac = ((zf + 0.52) / 1.02).clamp(0.0, 1.0);
                 let u_local = if face_port { 1.0 - z_frac } else { z_frac };
                 let u_uv = ((1028.0 + u_local * 504.0) / 2048.0) as f32;
                 let mut rp = Vec::with_capacity(e_half + 1);
@@ -508,7 +798,6 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
                 for k in 0..=e_half {
                     let phi = std::f64::consts::FRAC_PI_2 - (k as f64 / e_half as f64) * std::f64::consts::PI;
                     let (sp, cp) = phi.sin_cos();
-                    // Authentic Boeing 787 serrated acoustic chevron teeth along exhaust rim!
                     let chev = if spec.chevron_nozzle && zf < -0.48 {
                         ((k as f64 * 0.5 * std::f64::consts::TAU).sin() * 0.5 + 0.5) * 0.22
                     } else {
@@ -530,88 +819,88 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             m.add_loft_grid_uv(&eg, &euv, &enm, white, livery_mat);
         }
 
-        // Inner dark acoustic intake barrel & polished metallic intake lip ring
+        // Smooth 32-segment acoustic inner intake barrel + polished aluminum anti-ice lip ring!
         let inner_prof: &[(f64, f64, u32)] = &[
             (0.50, 0.83, chrome_col),
-            (0.46, 0.75, dark_core),
+            (0.48, 0.78, chrome_col),
+            (0.44, 0.75, dark_core),
             (0.18, 0.74, dark_core),
         ];
         let mut in_rings = Vec::new();
         let mut in_cols = Vec::new();
         for &(zf, rf, col) in inner_prof {
             let pz = eng_z + zf * spec.engine_len;
-            let mut ring = Vec::with_capacity(20);
-            for k in 0..20 {
-                let ang = (k as f64 / 20.0) * std::f64::consts::TAU;
+            let mut ring = Vec::with_capacity(32);
+            for k in 0..32 {
+                let ang = (k as f64 / 32.0) * std::f64::consts::TAU;
                 let (sa, ca) = ang.sin_cos();
                 ring.push(Vec3::new(eng_x + ca * spec.engine_r * rf, eng_y + sa * spec.engine_r * rf, pz));
             }
-            ring.reverse(); // Inner intake faces inward toward engine axis!
+            ring.reverse();
             in_rings.push(ring);
             in_cols.push(col);
         }
         m.add_loft_rings(&in_rings, true, &in_cols, metal_mat);
 
-        // Hot-section Titanium Exhaust Core Cone, Dynamic Throttle Jet Glow, Spinner & 18 Sculpted Titanium Fan Blades!
+        // Hot-section Titanium Exhaust Core Cone, Dynamic Throttle Glow, Spinner & 24 Sculpted Wide-Chord Fan Blades!
         m.add_tube(
             Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.48),
             Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.78),
-            spec.engine_r * 0.44, spec.engine_r * 0.08, 14, true,
+            spec.engine_r * 0.44, spec.engine_r * 0.08, 20, true,
             pack_rgba8(116, 120, 128, 255), metal_mat,
         );
-        // Subtle throttle-reactive inner turbine exhaust glow (tucked inside nozzle rim!)
         m.add_tube(
             Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.48),
             Vec3::new(eng_x, eng_y, eng_z - spec.engine_len * 0.72),
-            spec.engine_r * 0.34, spec.engine_r * 0.14, 10, false,
+            spec.engine_r * 0.34, spec.engine_r * 0.14, 14, false,
             pack_rgba8(255, 168, 72, 255), exhaust_mat,
         );
         m.add_tube(
             Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.22),
             Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.26),
-            spec.engine_r * 0.73, spec.engine_r * 0.73, 16, true,
+            spec.engine_r * 0.73, spec.engine_r * 0.73, 24, true,
             dark_core, metal_mat,
         );
-        let blade_col = pack_rgba8(74, 80, 90, 255);
-        for b in 0..18 {
-            let ang = (b as f64 / 18.0) * std::f64::consts::TAU;
+        let blade_col = pack_rgba8(68, 74, 84, 255);
+        for b in 0..24 {
+            let ang = (b as f64 / 24.0) * std::f64::consts::TAU;
             let (sa, ca) = ang.sin_cos();
-            let p_hub = Vec3::new(eng_x + ca * spec.engine_r * 0.20, eng_y + sa * spec.engine_r * 0.20, eng_z + spec.engine_len * 0.29);
-            let p_tip = Vec3::new(eng_x + ca * spec.engine_r * 0.71, eng_y + sa * spec.engine_r * 0.71, eng_z + spec.engine_len * 0.27);
-            m.add_tube(p_hub, p_tip, spec.engine_r * 0.048, spec.engine_r * 0.072, 4, true, blade_col, metal_mat);
+            let p_hub = Vec3::new(eng_x + ca * spec.engine_r * 0.20, eng_y + sa * spec.engine_r * 0.20, eng_z + spec.engine_len * 0.295);
+            let p_tip = Vec3::new(eng_x + ca * spec.engine_r * 0.71, eng_y + sa * spec.engine_r * 0.71, eng_z + spec.engine_len * 0.265);
+            m.add_tube(p_hub, p_tip, spec.engine_r * 0.044, spec.engine_r * 0.068, 5, true, blade_col, metal_mat);
         }
         m.add_tube(
             Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.25),
             Vec3::new(eng_x, eng_y, eng_z + spec.engine_len * 0.46),
-            spec.engine_r * 0.24, 0.03, 14, true,
+            spec.engine_r * 0.24, 0.025, 20, true,
             pack_rgba8(236, 238, 240, 255), pack_mat(MAT_AIRCRAFT, 0.16, 0.25, 0.0),
         );
 
-        // Realistic 1mm-scale ICAO Wingtip Navigation Lights on LEADING EDGE (+X Port = RED, -X Starboard = GREEN) + White Strobe!
+        // Realistic 1mm-scale ICAO Wingtip Navigation Lights on LEADING EDGE + White Strobe
         let nav_col = if side > 0.0 { pack_rgba8(255, 32, 32, 255) } else { pack_rgba8(34, 255, 92, 255) };
         let tip_extra = if spec.raked_tip { 0.20 * 6.8 } else { 0.0 };
         let tip_y_pos = wing_root_y + half_span * dihed_tan + if spec.raked_tip { 0.55 } else { 0.30 };
-        let tip_z_te = wing_root_z - root_chord * 0.55 - half_span * sweep_tan - tip_extra;
+        let tip_z_te = wing_root_z - root_chord * 0.55 - (half_span - wing_root_x) * sweep_tan - tip_extra;
         let nav_pos = Vec3::new(side * half_span, tip_y_pos, tip_z_te + tip_chord * 0.88);
         let strobe_pos = Vec3::new(side * half_span, tip_y_pos, tip_z_te + tip_chord * 0.10);
-        m.add_ellipsoid(nav_pos, 0.07, 0.06, 0.10, 6, 4, 0.0, std::f64::consts::PI, nav_col, pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.90));
-        m.add_ellipsoid(strobe_pos, 0.06, 0.05, 0.08, 6, 4, 0.0, std::f64::consts::PI, pack_rgba8(255, 255, 255, 255), strobe_mat);
+        m.add_ellipsoid(nav_pos, 0.07, 0.06, 0.10, 8, 6, 0.0, std::f64::consts::PI, nav_col, pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.90));
+        m.add_ellipsoid(strobe_pos, 0.06, 0.05, 0.08, 8, 6, 0.0, std::f64::consts::PI, pack_rgba8(255, 255, 255, 255), strobe_mat);
     }
 
-    // --- 5. Solid Aerodynamic Swept Vertical Tail Fin (Orthographic Zero-Shear Split Port/Starboard UV Mapping!) ---
+    // --- 5. High-Poly Solid Aerodynamic Swept Vertical Tail Fin (14 vertical stations + dorsal root fillet!) ---
     let tail_z0 = -half_l + spec.length * 0.04;
-    let tail_root_ch = spec.length * 0.165;
-    let tail_tip_ch = tail_root_ch * 0.35;
+    let tail_root_ch = spec.length * 0.188;
+    let tail_tip_ch = tail_root_ch * 0.36;
     let tail_y0 = y_fuse + spec.radius_y * 0.48;
     let tail_sweep_dz = spec.tail_h * 0.55;
     let tail_z_min = tail_z0 - tail_sweep_dz;
     let tail_z_max = tail_z0 + tail_root_ch;
     let tail_dz = (tail_z_max - tail_z_min).max(1.0);
 
-    // Split fin airfoil into Port (+X) & Starboard (-X) with solid aerodynamic volume (11.5% chord thickness!)
-    let v_steps = 8usize;
+    let v_steps = 14usize;
     let half_af: &[(f64, f64)] = &[
-        (0.00, 0.000), (0.20, 0.036), (0.45, 0.078), (0.72, 0.092), (0.92, 0.058), (1.00, 0.000),
+        (0.00, 0.000), (0.14, 0.026), (0.30, 0.056), (0.50, 0.084),
+        (0.72, 0.094), (0.88, 0.068), (0.96, 0.036), (1.00, 0.000),
     ];
     for &is_port in &[true, false] {
         let sgn = if is_port { 1.0f64 } else { -1.0f64 };
@@ -623,7 +912,9 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         for s in 0..=v_steps {
             let f = s as f64 / v_steps as f64;
             let py = tail_y0 + f * spec.tail_h;
-            let ch = tail_root_ch * (1.0 - f) + tail_tip_ch * f;
+            // Subtle curved dorsal fin root fillet flaring smoothly forward at base (f < 0.14)!
+            let fillet = (1.0 - (f / 0.14).min(1.0)).powi(2) * tail_root_ch * 0.14;
+            let ch = tail_root_ch * (1.0 - f) + tail_tip_ch * f + fillet;
             let z_te = tail_z0 - f * tail_sweep_dz;
             let th = ch * 0.115;
             let v_uv = ((644.0 + (1.0 - f) * 376.0) / 1024.0) as f32;
@@ -633,9 +924,7 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             for &(cx, cy) in half_af {
                 let pz = z_te + cx * ch;
                 let px = sgn * cy * th * 1.4;
-                let u_phys = ((pz - tail_z_min) / tail_dz).clamp(0.0, 1.0); // 0=aftmost trailing, 1=foremost leading
-                // Port (+X): leading LEFT (u=0), trailing RIGHT (u=1) -> u = 1 - u_phys!
-                // Starboard (-X): trailing LEFT (u=0), leading RIGHT (u=1) -> u = u_phys!
+                let u_phys = ((pz - tail_z_min) / tail_dz).clamp(0.0, 1.0);
                 let u_local = if is_port { 1.0 - u_phys } else { u_phys };
                 let u_uv = (u_base + u_local * u_span) as f32;
                 let nz = if cx > 0.96 { 0.72 } else if cx < 0.04 { -0.55 } else { (cx - 0.5) * 0.16 };
@@ -650,18 +939,18 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         m.add_loft_grid_uv(&tg, &tuv, &tnm, white, livery_mat);
     }
 
-    // --- 6. Swept Horizontal Tailplanes (UV-mapped to metallic wing sheet!) ---
+    // --- 6. High-Poly Swept Horizontal Tailplanes ---
     let htail_span = spec.wingspan * 0.195;
     let htail_y = y_fuse + spec.radius_y * 0.36;
     let htail_z = -half_l + spec.length * 0.055;
     let ht_root = spec.length * 0.095;
     let ht_tip = ht_root * 0.34;
     for &side in &[-1.0f64, 1.0f64] {
-        let mut hg = Vec::with_capacity(5);
-        let mut huv = Vec::with_capacity(5);
-        let mut hnm = Vec::with_capacity(5);
-        for s in 0..=4 {
-            let f = s as f64 / 4.0;
+        let mut hg = Vec::with_capacity(9);
+        let mut huv = Vec::with_capacity(9);
+        let mut hnm = Vec::with_capacity(9);
+        for s in 0..=8 {
+            let f = s as f64 / 8.0;
             let sx = 0.45 + f * htail_span;
             let ch = ht_root * (1.0 - f) + ht_tip * f;
             let z_te = htail_z - sx * 0.54;
@@ -673,7 +962,7 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
             for (ai, &(cx, cy)) in airfoil.iter().enumerate() {
                 rp.push(Vec3::new(side * sx, py + cy * ch * 0.85, z_te + cx * ch));
                 ruv.push([((1540.0 + cx * 504.0) / 2048.0) as f32, v_uv]);
-                rn.push(Vec3::new(0.0, if ai <= 5 { 1.0 } else { -1.0 }, (cx - 0.4) * 0.25).norm());
+                rn.push(Vec3::new(0.0, if ai <= 8 { 1.0 } else { -1.0 }, (cx - 0.4) * 0.25).norm());
             }
             hg.push(rp);
             huv.push(ruv);
@@ -682,40 +971,108 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
         m.add_loft_grid_uv(&hg, &huv, &hnm, white, livery_mat);
     }
 
-    // --- 7. High-Detail Retractable Tricycle Landing Gear (PART_GEAR=20 retracts cleanly into belly during flight!) ---
+    // --- 7. High-Poly Retractable Tricycle Landing Gear (28-seg contoured tires, satin painted struts/doors, recessed hubs!) ---
+    let rim_satin = pack_rgba8(152, 158, 166, 255);
+    let brake_dark = pack_rgba8(36, 40, 46, 255);
+    let cap_alloy = pack_rgba8(110, 116, 124, 255);
     let add_wheel = |mb: &mut MeshBuilder, cx: f64, cy: f64, cz: f64, r: f64, half_w: f64| {
-        mb.add_tube(Vec3::new(cx - half_w, cy, cz), Vec3::new(cx + half_w, cy, cz), r * 0.94, r * 0.94, 24, true, tire_col, gear_tire_mat);
-        mb.add_tube(Vec3::new(cx - half_w * 0.72, cy, cz), Vec3::new(cx + half_w * 0.72, cy, cz), r, r, 24, false, tire_col, gear_tire_mat);
-        mb.add_tube(Vec3::new(cx - half_w - 0.025, cy, cz), Vec3::new(cx + half_w + 0.025, cy, cz), r * 0.48, r * 0.48, 16, true, chrome_col, gear_metal_mat);
-        mb.add_tube(Vec3::new(cx - half_w - 0.045, cy, cz), Vec3::new(cx + half_w + 0.045, cy, cz), r * 0.22, r * 0.22, 12, true, dark_core, gear_metal_mat);
+        let segs = 28usize;
+        let prof: &[(f64, f64, u32)] = &[
+            (-1.00, 0.52, sidewall_col),
+            (-0.92, 0.88, sidewall_col),
+            (-0.70, 0.98, tire_col),
+            ( 0.00, 1.00, tire_col),
+            ( 0.70, 0.98, tire_col),
+            ( 0.92, 0.88, sidewall_col),
+            ( 1.00, 0.52, sidewall_col),
+        ];
+        let mut rings = Vec::with_capacity(prof.len());
+        let mut cols = Vec::with_capacity(prof.len());
+        for &(wf, rf, col) in prof {
+            let px = cx + wf * half_w;
+            let mut ring = Vec::with_capacity(segs);
+            for k in 0..segs {
+                let ang = (k as f64 / segs as f64) * std::f64::consts::TAU;
+                let (sa, ca) = ang.sin_cos();
+                ring.push(Vec3::new(px, cy + sa * r * rf, cz + ca * r * rf));
+            }
+            rings.push(ring);
+            cols.push(col);
+        }
+        mb.add_loft_rings(&rings, true, &cols, gear_tire_mat);
+        // Deeply recessed satin alloy wheel barrel + dark carbon brake stack + subtle center axle hubcap (ZERO white googly-eyes!)
+        mb.add_tube(Vec3::new(cx - half_w * 0.68, cy, cz), Vec3::new(cx + half_w * 0.68, cy, cz), r * 0.50, r * 0.50, 20, true, rim_satin, gear_paint_mat);
+        mb.add_tube(Vec3::new(cx - half_w * 0.74, cy, cz), Vec3::new(cx + half_w * 0.74, cy, cz), r * 0.36, r * 0.36, 18, true, brake_dark, gear_tire_mat);
+        mb.add_tube(Vec3::new(cx - half_w * 0.80, cy, cz), Vec3::new(cx + half_w * 0.80, cy, cz), r * 0.16, r * 0.16, 14, true, cap_alloy, gear_paint_mat);
     };
 
-    let tire_r = (spec.gear_h * 0.24).clamp(0.45, 0.72);
-    let ng_z = half_l * 0.74;
-    let ng_r = tire_r * 0.74;
-    m.add_tube(Vec3::new(0.0, ng_r, ng_z), Vec3::new(0.0, ng_r + 0.85, ng_z), 0.14, 0.14, 12, false, pack_rgba8(236, 240, 244, 255), gear_metal_mat);
-    m.add_tube(Vec3::new(0.0, ng_r + 0.80, ng_z), Vec3::new(0.0, y_fuse - spec.radius_y * 0.5, ng_z), 0.21, 0.24, 12, false, chrome_col, gear_metal_mat);
-    m.add_tube(Vec3::new(0.0, ng_r + 1.1, ng_z), Vec3::new(0.0, y_fuse - spec.radius_y * 0.65, ng_z + 1.35), 0.10, 0.10, 8, false, chrome_col, gear_metal_mat);
-    m.add_tube(Vec3::new(-0.46, ng_r, ng_z), Vec3::new(0.46, ng_r, ng_z), 0.10, 0.10, 8, true, chrome_col, gear_metal_mat);
+    let tire_r = (spec.gear_h * 0.255).clamp(0.46, 0.72);
+    let ng_z = half_l * 0.76;
+    let ng_r = tire_r * 0.68;
+    let belly_ng_y = y_fuse - spec.radius_y * 0.90;
+    let strut_white = pack_rgba8(226, 230, 234, 255);
+    let door_belly = pack_rgba8(216, 220, 224, 255);
+    let safety_red = pack_rgba8(204, 34, 28, 255);
+    // Dark recessed nose-gear wheel well cavity cleanly tucked into fuselage belly!
+    m.add_oriented_box(
+        Vec3::new(0.0, belly_ng_y + 0.14, ng_z + 0.35),
+        Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0),
+        0.48, 1.15, 0.24, pack_rgba8(14, 16, 20, 255), dark_mat,
+    );
+    // Lower polished chrome oleo shock piston + satin-painted upper structural strut + steering actuators + torque scissors!
+    m.add_tube(Vec3::new(0.0, ng_r, ng_z), Vec3::new(0.0, ng_r + spec.gear_h * 0.34, ng_z), 0.135, 0.135, 16, false, chrome_col, gear_metal_mat);
+    m.add_tube(Vec3::new(0.0, ng_r + spec.gear_h * 0.30, ng_z), Vec3::new(0.0, y_fuse - spec.radius_y * 0.45, ng_z), 0.20, 0.23, 16, false, strut_white, gear_paint_mat);
+    // Torque scissors links + forward drag brace + lateral steering actuators (satin painted -> zero baby-blue reflection!)
+    let sc_y = ng_r + spec.gear_h * 0.24;
+    m.add_tube(Vec3::new(0.0, sc_y - 0.18, ng_z - 0.14), Vec3::new(0.0, sc_y + 0.08, ng_z - 0.40), 0.048, 0.048, 8, true, strut_white, gear_paint_mat);
+    m.add_tube(Vec3::new(0.0, sc_y + 0.08, ng_z - 0.40), Vec3::new(0.0, sc_y + 0.34, ng_z - 0.14), 0.048, 0.048, 8, true, strut_white, gear_paint_mat);
+    m.add_tube(Vec3::new(0.0, ng_r + spec.gear_h * 0.42, ng_z), Vec3::new(0.0, belly_ng_y + 0.18, ng_z + 1.32), 0.095, 0.095, 10, false, strut_white, gear_paint_mat);
+    for &sx in &[-1.0_f64, 1.0_f64] {
+        m.add_tube(Vec3::new(sx * 0.24, sc_y + 0.38, ng_z), Vec3::new(sx * 0.14, sc_y + 0.18, ng_z + 0.14), 0.055, 0.045, 8, true, dark_core, gear_paint_mat);
+    }
+    m.add_tube(Vec3::new(-0.46, ng_r, ng_z), Vec3::new(0.46, ng_r, ng_z), 0.10, 0.10, 10, true, chrome_col, gear_metal_mat);
+    // Twin hinged open nose-gear bay doors in warm matte-satin belly off-white (gear_paint_mat -> ZERO baby-blue sky mirror!)
+    for &sx in &[-1.0_f64, 1.0_f64] {
+        let tilt_u = Vec3::new(0.94, sx * 0.34, 0.0).norm();
+        let tilt_w = Vec3::new(-sx * 0.34, 0.94, 0.0).norm();
+        let door_c = Vec3::new(sx * 0.50, belly_ng_y - 0.22, ng_z + 0.18);
+        m.add_oriented_box(door_c, tilt_u, Vec3::new(0.0, 0.0, 1.0), tilt_w, 0.024, 0.54, 0.30, door_belly, gear_paint_mat);
+        m.add_oriented_box(door_c.sub(tilt_w.scale(0.31)), tilt_u, Vec3::new(0.0, 0.0, 1.0), tilt_w, 0.026, 0.54, 0.024, safety_red, gear_paint_mat);
+    }
     for &wx in &[-0.38, 0.38] {
         add_wheel(&mut m, wx, ng_r, ng_z, ng_r, 0.14);
     }
-    // Nose Gear Dual LED Landing/Taxi Light (automatically retracts & turns off when gear retracts!)
-    m.add_ellipsoid(Vec3::new(0.0, ng_r + 0.95, ng_z + 0.24), 0.16, 0.11, 0.10, 6, 4, 0.0, std::f64::consts::PI, pack_rgba8(255, 250, 232, 255), gear_light_mat);
+    // Realistic metallic bezel housing with dual recessed LED taxi & takeoff lenses
+    let lamp_y = ng_r + spec.gear_h * 0.36;
+    m.add_oriented_box(
+        Vec3::new(0.0, lamp_y, ng_z + 0.22),
+        Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0),
+        0.16, 0.09, 0.075, dark_core, gear_paint_mat,
+    );
+    for &lx in &[-0.075, 0.075] {
+        m.add_ellipsoid(Vec3::new(lx, lamp_y, ng_z + 0.305), 0.052, 0.052, 0.025, 8, 6, 0.0, std::f64::consts::PI, pack_rgba8(255, 250, 234, 255), gear_light_mat);
+    }
 
-    // Main Gear Bogies (6-wheel triple bogie on B777/B777F, 4-wheel bogie on B787/A350, twin-wheel on A320/A321!)
+    // Main Landing Gear positioned authentically under wing rear center-box (cleanly aft of engine exhaust with >1.7m air gap!)
     let mg_x = spec.radius_x * 1.85;
-    let mg_z = -spec.length * 0.03;
-    let bogie_rows: &[f64] = if spec.triple_bogie { &[-1.35, 0.0, 1.35] } else if spec.length > 48.0 { &[-0.90, 0.90] } else { &[0.0] };
+    let mg_z = -spec.length * (if spec.length < 48.0 { 0.042 } else { 0.052 });
+    let bogie_rows: &[f64] = if spec.triple_bogie { &[-1.38, 0.0, 1.38] } else if spec.length > 48.0 { &[-0.95, 0.95] } else { &[0.0] };
     for &side in &[-1.0f64, 1.0f64] {
         let mx = side * mg_x;
-        m.add_tube(Vec3::new(mx, tire_r, mg_z), Vec3::new(mx, tire_r + 0.95, mg_z), 0.20, 0.20, 12, false, pack_rgba8(236, 240, 244, 255), gear_metal_mat);
-        m.add_tube(Vec3::new(mx, tire_r + 0.90, mg_z), Vec3::new(mx, wing_root_y + 0.2, mg_z), 0.28, 0.32, 12, false, chrome_col, gear_metal_mat);
+        m.add_tube(Vec3::new(mx, tire_r, mg_z), Vec3::new(mx, tire_r + spec.gear_h * 0.36, mg_z), 0.20, 0.20, 16, false, chrome_col, gear_metal_mat);
+        m.add_tube(Vec3::new(mx, tire_r + spec.gear_h * 0.32, mg_z), Vec3::new(mx, wing_root_y + 0.2, mg_z), 0.28, 0.32, 16, false, strut_white, gear_paint_mat);
+        m.add_tube(Vec3::new(mx, tire_r + spec.gear_h * 0.40, mg_z), Vec3::new(mx - side * 1.15, wing_root_y + 0.1, mg_z), 0.11, 0.11, 10, false, strut_white, gear_paint_mat);
+        // Slim satin-painted main landing gear fairing cuff tucked cleanly under wing root box
+        m.add_oriented_box(
+            Vec3::new(mx + side * 0.30, wing_root_y - spec.gear_h * 0.16, mg_z),
+            Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 1.0, 0.0),
+            0.026, 0.26, spec.gear_h * 0.14, door_belly, gear_paint_mat,
+        );
         if bogie_rows.len() > 1 {
-            m.add_tube(Vec3::new(mx, tire_r, mg_z + bogie_rows[0]), Vec3::new(mx, tire_r, mg_z + bogie_rows[bogie_rows.len() - 1]), 0.16, 0.16, 8, true, chrome_col, gear_metal_mat);
+            m.add_tube(Vec3::new(mx, tire_r, mg_z + bogie_rows[0]), Vec3::new(mx, tire_r, mg_z + bogie_rows[bogie_rows.len() - 1]), 0.16, 0.16, 10, true, strut_white, gear_paint_mat);
         }
         for &bz in bogie_rows {
-            m.add_tube(Vec3::new(mx - 0.56, tire_r, mg_z + bz), Vec3::new(mx + 0.56, tire_r, mg_z + bz), 0.12, 0.12, 8, true, chrome_col, gear_metal_mat);
+            m.add_tube(Vec3::new(mx - 0.56, tire_r, mg_z + bz), Vec3::new(mx + 0.56, tire_r, mg_z + bz), 0.12, 0.12, 10, true, chrome_col, gear_metal_mat);
             for &dx in &[-0.50, 0.50] {
                 add_wheel(&mut m, mx + dx, tire_r, mg_z + bz, tire_r, 0.18);
             }
@@ -725,250 +1082,71 @@ pub fn build_aircraft_mesh(spec: &AircraftSpec) -> MeshBuilder {
     m
 }
 
-/// Model 0: Boeing 787-9 Dreamliner (ANA, Singapore Airlines, Korean Air) — Chevron GEnx nozzles & raked tips!
+/// Model 0: Boeing 787-9 Dreamliner (ANA, Singapore Airlines, Korean Air)
 pub fn build_b787_ana() -> MeshBuilder {
     build_aircraft_mesh(&AircraftSpec {
-        length: 62.81,
-        radius_x: 2.88,
-        radius_y: 2.98,
-        wingspan: 60.12,
-        wing_sweep_deg: 32.2,
-        wing_dihedral_deg: 6.2,
-        raked_tip: true,
-        winglet_h: 0.0,
-        tail_h: 11.2,
-        engine_r: 1.62,
-        engine_len: 5.4,
-        engine_y_off: 1.85,
-        engine_span_frac: 0.32,
-        gear_h: 2.65,
-        chevron_nozzle: true,
-        zorro_mask: false,
-        triple_bogie: false,
+        length: 62.81, radius_x: 2.88, radius_y: 2.98, wingspan: 60.12,
+        wing_sweep_deg: 32.2, wing_dihedral_deg: 6.2, raked_tip: true, winglet_h: 0.0,
+        tail_h: 11.4, engine_r: 1.62, engine_len: 5.4, engine_y_off: 2.16, engine_span_frac: 0.32,
+        gear_h: 3.00, chevron_nozzle: true, zorro_mask: false, triple_bogie: false, nose_style: NoseStyle::B787,
     })
 }
 
-/// Model 1: Airbus A350-900 (JAL, Vietnam Airlines, Cathay Pacific) — Iconic Zorro mask & tall blended winglets!
+/// Model 1: Airbus A350-900 (JAL, Vietnam Airlines, Cathay Pacific)
 pub fn build_a350_jal() -> MeshBuilder {
     build_aircraft_mesh(&AircraftSpec {
-        length: 66.80,
-        radius_x: 2.98,
-        radius_y: 3.05,
-        wingspan: 64.75,
-        wing_sweep_deg: 31.9,
-        wing_dihedral_deg: 5.6,
-        raked_tip: false,
-        winglet_h: 4.3,
-        tail_h: 11.6,
-        engine_r: 1.72,
-        engine_len: 5.8,
-        engine_y_off: 1.95,
-        engine_span_frac: 0.33,
-        gear_h: 2.75,
-        chevron_nozzle: false,
-        zorro_mask: true,
-        triple_bogie: false,
+        length: 66.80, radius_x: 2.98, radius_y: 3.05, wingspan: 64.75,
+        wing_sweep_deg: 31.9, wing_dihedral_deg: 5.8, raked_tip: false, winglet_h: 2.75,
+        tail_h: 11.9, engine_r: 1.72, engine_len: 5.8, engine_y_off: 2.26, engine_span_frac: 0.33,
+        gear_h: 3.12, chevron_nozzle: false, zorro_mask: true, triple_bogie: false, nose_style: NoseStyle::A350,
     })
 }
 
-/// Model 2: Boeing 777-300ER Heavy (Emirates) — 73.86m fuselage, massive GE90-115B & 6-wheel triple bogies!
+/// Model 2: Boeing 777-300ER Heavy (Emirates)
 pub fn build_b777_heavy() -> MeshBuilder {
     build_aircraft_mesh(&AircraftSpec {
-        length: 73.86,
-        radius_x: 3.10,
-        radius_y: 3.12,
-        wingspan: 64.80,
-        wing_sweep_deg: 31.6,
-        wing_dihedral_deg: 5.5,
-        raked_tip: true,
-        winglet_h: 0.0,
-        tail_h: 12.6,
-        engine_r: 1.96,
-        engine_len: 6.4,
-        engine_y_off: 2.10,
-        engine_span_frac: 0.33,
-        gear_h: 2.95,
-        chevron_nozzle: false,
-        zorro_mask: false,
-        triple_bogie: true,
+        length: 73.86, radius_x: 3.10, radius_y: 3.12, wingspan: 64.80,
+        wing_sweep_deg: 31.6, wing_dihedral_deg: 5.6, raked_tip: true, winglet_h: 0.0,
+        tail_h: 12.8, engine_r: 1.96, engine_len: 6.4, engine_y_off: 2.24, engine_span_frac: 0.33,
+        gear_h: 3.28, chevron_nozzle: false, zorro_mask: false, triple_bogie: true, nose_style: NoseStyle::B777,
     })
 }
 
-/// Model 3: Airbus A321LR (Peach Aviation JA902P) — 44.51m stretched narrowbody w/ tall sharklets!
+/// Model 3: Airbus A321LR (Peach Aviation JA902P)
 pub fn build_a320_peach() -> MeshBuilder {
     build_aircraft_mesh(&AircraftSpec {
-        length: 44.51,
-        radius_x: 1.98,
-        radius_y: 2.07,
-        wingspan: 35.80,
-        wing_sweep_deg: 25.0,
-        wing_dihedral_deg: 5.1,
-        raked_tip: false,
-        winglet_h: 2.8,
-        tail_h: 7.5,
-        engine_r: 1.24,
-        engine_len: 3.9,
-        engine_y_off: 1.28,
-        engine_span_frac: 0.34,
-        gear_h: 2.02,
-        chevron_nozzle: false,
-        zorro_mask: false,
-        triple_bogie: false,
+        length: 44.51, radius_x: 1.98, radius_y: 2.07, wingspan: 35.80,
+        wing_sweep_deg: 25.0, wing_dihedral_deg: 5.2, raked_tip: false, winglet_h: 2.1,
+        tail_h: 7.7, engine_r: 1.24, engine_len: 3.9, engine_y_off: 1.30, engine_span_frac: 0.34,
+        gear_h: 2.08, chevron_nozzle: false, zorro_mask: false, triple_bogie: false, nose_style: NoseStyle::A320,
     })
 }
 
-/// Model 14: Airbus A320 (VietJet Air VN-A695) — 37.57m narrowbody w/ sharklets & CFM56 nacelles!
+/// Model 14: Airbus A320 (VietJet Air VN-A695 — classic Airbus wingtip fences!)
 pub fn build_a320_vietjet() -> MeshBuilder {
     build_aircraft_mesh(&AircraftSpec {
-        length: 37.57,
-        radius_x: 1.98,
-        radius_y: 2.06,
-        wingspan: 35.80,
-        wing_sweep_deg: 25.0,
-        wing_dihedral_deg: 5.1,
-        raked_tip: false,
-        winglet_h: 2.4,
-        tail_h: 7.4,
-        engine_r: 1.16,
-        engine_len: 3.6,
-        engine_y_off: 1.24,
-        engine_span_frac: 0.34,
-        gear_h: 1.96,
-        chevron_nozzle: false,
-        zorro_mask: false,
-        triple_bogie: false,
+        length: 37.57, radius_x: 1.98, radius_y: 2.06, wingspan: 35.80,
+        wing_sweep_deg: 25.0, wing_dihedral_deg: 5.2, raked_tip: false, winglet_h: -0.82,
+        tail_h: 7.6, engine_r: 1.16, engine_len: 3.6, engine_y_off: 1.26, engine_span_frac: 0.34,
+        gear_h: 2.04, chevron_nozzle: false, zorro_mask: false, triple_bogie: false, nose_style: NoseStyle::A320,
     })
 }
 
-/// Model 15: Boeing 777F Freighter (FedEx Express N879FD — KIX North Pacific Cargo Hub!)
+/// Model 15: Boeing 777F Freighter (FedEx Express N879FD)
 pub fn build_b777f_fedex() -> MeshBuilder {
     build_aircraft_mesh(&AircraftSpec {
-        length: 63.73,
-        radius_x: 3.10,
-        radius_y: 3.12,
-        wingspan: 64.80,
-        wing_sweep_deg: 31.6,
-        wing_dihedral_deg: 5.5,
-        raked_tip: true,
-        winglet_h: 0.0,
-        tail_h: 12.6,
-        engine_r: 1.94,
-        engine_len: 6.3,
-        engine_y_off: 2.08,
-        engine_span_frac: 0.33,
-        gear_h: 2.95,
-        chevron_nozzle: false,
-        zorro_mask: false,
-        triple_bogie: true,
+        length: 63.73, radius_x: 3.10, radius_y: 3.12, wingspan: 64.80,
+        wing_sweep_deg: 31.6, wing_dihedral_deg: 5.6, raked_tip: true, winglet_h: 0.0,
+        tail_h: 12.8, engine_r: 1.94, engine_len: 6.3, engine_y_off: 2.24, engine_span_frac: 0.33,
+        gear_h: 3.28, chevron_nozzle: false, zorro_mask: false, triple_bogie: true, nose_style: NoseStyle::B777,
     })
-}
-
-/// Pushback Towing Tractor (sleek beveled low-profile aerodynamic GSE vehicle with towbar & 20-seg wheels!).
-pub fn build_gse_pushback() -> MeshBuilder {
-    let mut m = MeshBuilder::with_capacity(680, 2100);
-    let body = pack_rgba8(236, 178, 22, 255);
-    let stripe_dark = pack_rgba8(32, 34, 38, 255);
-    let hub_col = pack_rgba8(204, 210, 218, 255);
-    let body_mat = pack_mat(MAT_AIRCRAFT, 0.28, 0.28, 0.0);
-    let metal_mat = pack_mat(MAT_TRUSS, 0.25, 0.85, 0.0);
-    let tire_col = pack_rgba8(26, 28, 32, 255);
-    let tire_mat = pack_mat(MAT_ARCH, 0.88, 0.0, 0.0);
-    let cab_col = pack_rgba8(20, 32, 46, 255);
-    let glass_mat = pack_mat(MAT_GLASS, 0.05, 0.35, 0.0);
-    let ux = Vec3::new(1.0, 0.0, 0.0);
-    let uy = Vec3::new(0.0, 1.0, 0.0);
-    let uz = Vec3::new(0.0, 0.0, 1.0);
-
-    let hull_stations: &[(f64, f64, f64, f64)] = &[
-        (-3.15, 1.15, 0.34, 0.92),
-        (-2.80, 1.38, 0.30, 1.24),
-        ( 0.40, 1.40, 0.30, 1.24),
-        ( 2.35, 1.36, 0.30, 1.16),
-        ( 3.10, 1.12, 0.36, 0.84),
-    ];
-    let mut h_rings = Vec::new();
-    let mut h_cols = Vec::new();
-    for &(z, hw, yb, yt) in hull_stations {
-        let mut r = vec![
-            Vec3::new(-hw * 0.92, yb, z),
-            Vec3::new( hw * 0.92, yb, z),
-            Vec3::new( hw,        yb + 0.18, z),
-            Vec3::new( hw * 0.94, yt, z),
-            Vec3::new(-hw * 0.94, yt, z),
-            Vec3::new(-hw,        yb + 0.18, z),
-        ];
-        r.reverse();
-        h_rings.push(r);
-        h_cols.push(body);
-    }
-    m.add_loft_rings(&h_rings, true, &h_cols, body_mat);
-    m.add_oriented_box(Vec3::new(0.0, 0.54, 3.16), ux, uz, uy, 1.08, 0.12, 0.16, stripe_dark, tire_mat);
-    m.add_oriented_box(Vec3::new(0.0, 0.54, -3.20), ux, uz, uy, 1.08, 0.12, 0.16, stripe_dark, tire_mat);
-    let cab_rings = vec![
-        vec![Vec3::new(-1.16, 1.22, -0.35), Vec3::new(1.16, 1.22, -0.35), Vec3::new(1.16, 1.22, 1.85), Vec3::new(-1.16, 1.22, 1.85)],
-        vec![Vec3::new(-1.04, 1.94, -0.20), Vec3::new(1.04, 1.94, -0.20), Vec3::new(1.04, 1.94, 1.52), Vec3::new(-1.04, 1.94, 1.52)],
-    ];
-    m.add_loft_rings(&cab_rings, true, &[cab_col, cab_col], glass_mat);
-    m.add_oriented_box(Vec3::new(0.0, 1.98, 0.66), ux, uz, uy, 1.08, 0.92, 0.07, body, body_mat);
-    m.add_tube(Vec3::new(0.0, 0.44, -3.15), Vec3::new(0.0, 0.40, -6.20), 0.09, 0.07, 8, true, body, body_mat);
-    m.add_tube(Vec3::new(-0.32, 0.40, -6.20), Vec3::new(0.32, 0.40, -6.20), 0.07, 0.07, 6, true, stripe_dark, metal_mat);
-    for &z in &[-1.85, 1.85] {
-        for &x in &[-1.34, 1.34] {
-            m.add_tube(Vec3::new(x - 0.24, 0.56, z), Vec3::new(x + 0.24, 0.56, z), 0.56, 0.56, 20, true, tire_col, tire_mat);
-            m.add_tube(Vec3::new(x - 0.26, 0.56, z), Vec3::new(x + 0.26, 0.56, z), 0.28, 0.28, 12, true, hub_col, metal_mat);
-        }
-    }
-    m.add_ellipsoid(Vec3::new(0.0, 2.16, 0.66), 0.15, 0.17, 0.15, 8, 6, 0.0, std::f64::consts::PI, pack_rgba8(255, 165, 20, 255), pack_mat(MAT_EMISSIVE, 0.2, 0.0, 1.0));
-    for &x in &[-0.82, 0.82] {
-        m.add_ellipsoid(Vec3::new(x, 0.84, 3.12), 0.14, 0.09, 0.06, 6, 4, 0.0, std::f64::consts::PI, pack_rgba8(255, 248, 224, 255), pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.95));
-    }
-    m
-}
-
-/// Airport Limousine Bus / Catering Service Vehicle.
-pub fn build_airport_bus() -> MeshBuilder {
-    let mut m = MeshBuilder::with_capacity(500, 1400);
-    let body = pack_rgba8(236, 240, 244, 255);
-    let stripe = pack_rgba8(24, 102, 196, 255);
-    let body_mat = pack_mat(MAT_AIRCRAFT, 0.22, 0.22, 0.0);
-    let win_col = pack_rgba8(32, 46, 62, 255);
-    let glass_mat = pack_mat(MAT_GLASS, 0.06, 0.38, 0.0);
-    let tire_col = pack_rgba8(28, 30, 34, 255);
-    let tire_mat = pack_mat(MAT_ARCH, 0.88, 0.0, 0.0);
-    let ux = Vec3::new(1.0, 0.0, 0.0);
-    let uy = Vec3::new(0.0, 1.0, 0.0);
-    let uz = Vec3::new(0.0, 0.0, 1.0);
-
-    m.add_oriented_box(Vec3::new(0.0, 1.15, 0.0), ux, uz, uy, 1.26, 5.6, 0.65, body, body_mat);
-    m.add_oriented_box(Vec3::new(0.0, 1.48, 0.0), ux, uz, uy, 1.28, 5.55, 0.18, stripe, body_mat);
-    m.add_oriented_box(Vec3::new(0.0, 2.35, 0.0), ux, uz, uy, 1.24, 5.45, 0.62, win_col, glass_mat);
-    m.add_oriented_box(Vec3::new(0.0, 3.08, 0.0), ux, uz, uy, 1.18, 5.35, 0.18, body, body_mat);
-    m.add_oriented_box(Vec3::new(0.0, 3.38, 0.2), ux, uz, uy, 0.82, 2.1, 0.16, pack_rgba8(212, 216, 222, 255), body_mat);
-    for &z in &[-3.4, 3.2] {
-        for &x in &[-1.18, 1.18] {
-            m.add_tube(Vec3::new(x - 0.18, 0.52, z), Vec3::new(x + 0.18, 0.52, z), 0.52, 0.52, 16, true, tire_col, tire_mat);
-        }
-    }
-    for &x in &[-0.88, 0.88] {
-        m.add_ellipsoid(Vec3::new(x, 0.92, 5.62), 0.18, 0.12, 0.08, 6, 4, 0.0, std::f64::consts::PI, pack_rgba8(255, 248, 226, 255), pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.95));
-        m.add_ellipsoid(Vec3::new(x, 0.92, -5.62), 0.18, 0.12, 0.08, 6, 4, 0.0, std::f64::consts::PI, pack_rgba8(255, 36, 32, 255), pack_mat(MAT_EMISSIVE, 0.2, 0.0, 0.90));
-    }
-    m
 }
 
 /// Streamlined Express Train (is_rapit=true -> Nankai Rapi:t 50000; false -> JR Haruka 281).
 pub fn build_express_train(is_rapit: bool) -> MeshBuilder {
     let mut m = MeshBuilder::with_capacity(800, 2400);
-    let body_col = if is_rapit {
-        pack_rgba8(22, 46, 118, 255)
-    } else {
-        pack_rgba8(244, 246, 248, 255)
-    };
-    let accent = if is_rapit {
-        pack_rgba8(34, 68, 152, 255)
-    } else {
-        pack_rgba8(212, 174, 48, 255)
-    };
+    let body_col = if is_rapit { pack_rgba8(22, 46, 118, 255) } else { pack_rgba8(244, 246, 248, 255) };
+    let accent = if is_rapit { pack_rgba8(34, 68, 152, 255) } else { pack_rgba8(212, 174, 48, 255) };
     let body_mat = pack_mat(MAT_AIRCRAFT, if is_rapit { 0.16 } else { 0.22 }, if is_rapit { 0.72 } else { 0.18 }, 0.0);
     let win_col = pack_rgba8(26, 36, 50, 255);
     let glass_mat = pack_mat(MAT_GLASS, 0.05, 0.35, 0.0);
@@ -1075,6 +1253,8 @@ pub struct ParkedPlane {
 pub struct TrafficSim {
     pub parked_planes: Vec<ParkedPlane>,
     pub parked_gse: Vec<(Vec3, f64)>,
+    pub hidden_parked_plane: i32,
+    pub hidden_gse: i32,
 }
 
 impl TrafficSim {
@@ -1088,7 +1268,6 @@ impl TrafficSim {
         let yaw_t2_in = (-AXIS_VX).atan2(-AXIS_VZ);
 
         // Terminal 1 Gates showcasing ALL real KIX international & Japanese flagship airlines!
-        // (u, v, airframe_model_id, livery_id)
         let t1_spots: &[(f64, f64, usize, f32)] = &[
             // Main Building Prime Heavy Gates (v = -134): Vietnam A350, ANA B787 Hero, JAL A350, Emirates B777!
             (-42.0, -134.0, 1, LIVERY_VIETNAM),
@@ -1115,11 +1294,17 @@ impl TrafficSim {
         for &(u, v, model_id, livery_id) in t1_spots {
             let pos = Vec3::from_uvy(u, v, apron_y);
             parked_planes.push(ParkedPlane { model_id, livery_id, pos, yaw: yaw_t1_in });
-            let is_hero_gate = (u - 46.0).abs() < 1.0 && (v + 134.0).abs() < 1.0;
+            let is_main_gate = (v + 134.0).abs() < 1.0;
+            let is_hero_gate = (u - 46.0).abs() < 1.0 && is_main_gate;
             if is_hero_gate {
-                parked_gse.push((Vec3::from_uvy(u, v + 29.8, apron_y), yaw_t1_in));
+                // Hero pushback tractor at v=-103.8: rear towbar (-6.25m) engages ANA B787 nose wheel (-110.05m); front bumper (-100.6m) stays 100% inside red stand box!
+                parked_gse.push((Vec3::from_uvy(u, v + 30.2, apron_y), yaw_t1_in));
+            } else if is_main_gate {
+                // Main gates (-42, +134, +210): parked neatly starboard-side inside red stand envelope (v=-106.2, front bumper -103.0m, >17m clear of GSE road!)
+                parked_gse.push((Vec3::from_uvy(u + 9.2, v + 27.8, apron_y), yaw_t1_in + 0.08));
             } else {
-                parked_gse.push((Vec3::from_uvy(u + 9.5, v + 34.0, apron_y), yaw_t1_in + 0.14));
+                // North/South wing gates (v=-94): neatly beside wing-gate aircraft noses
+                parked_gse.push((Vec3::from_uvy(u + 9.5, v + 24.0, apron_y), yaw_t1_in + 0.14));
             }
         }
 
@@ -1155,6 +1340,8 @@ impl TrafficSim {
         Self {
             parked_planes,
             parked_gse,
+            hidden_parked_plane: -1,
+            hidden_gse: -1,
         }
     }
 
@@ -1166,17 +1353,22 @@ impl TrafficSim {
         let yaw_ne = AXIS_UX.atan2(AXIS_UZ);
         let yaw_sw = (-AXIS_UX).atan2(-AXIS_UZ);
 
-        // 1. Static Parked Fleet across all 10 KIX Airlines! (extra.z = livery_id, extra.w = 0.0 gear down)
-        for p in &self.parked_planes {
+        // 1. Static Parked Fleet across all 10 KIX Airlines! (Skip hidden_parked_plane when player boards it!)
+        for (idx, p) in self.parked_planes.iter().enumerate() {
+            if idx as i32 == self.hidden_parked_plane {
+                continue;
+            }
             out_buckets[p.model_id].push((p.pos, p.yaw, 0.0, 0.0, [t_sec as f32, 0.0, p.livery_id, 0.0]));
         }
-        for &(p, y) in &self.parked_gse {
+        for (idx, &(p, y)) in self.parked_gse.iter().enumerate() {
+            if idx as i32 == self.hidden_gse {
+                continue;
+            }
             out_buckets[4].push((p, y, 0.0, 0.0, [t_sec as f32, 1.0, 0.0, 0.0]));
         }
 
         // 2. ACTIVE FLIGHT 1: ANA Boeing 787-9 Taking Off from Exact 1mm Runway 06R Centerline (v = -597.97m)!
         {
-            // Phase-shifted +34s so at t=0 ANA is rotating/climbing 2km ahead of the Runway 06R player threshold!
             let cyc = ((t_sec + 34.0) % 95.0) / 95.0;
             let v_rwy_a = -597.97;
             let (u, v, alt, pitch, roll, yaw, gear_up) = if cyc < 0.42 {
@@ -1197,7 +1389,7 @@ impl TrafficSim {
             out_buckets[0].push((Vec3::from_uvy(u, v, alt), yaw, pitch, roll, [t_sec as f32, 1.0, LIVERY_ANA, gear_up]));
         }
 
-        // 3. ACTIVE FLIGHT 2: JAL Airbus A350-900 Landing on Exact 1mm Runway 06L Centerline (v = +1701.35m, Island 2 4,000m!)
+        // 3. ACTIVE FLIGHT 2: JAL Airbus A350-900 Landing on Exact 1mm Runway 06L Centerline (v = +1701.35m, Island 2!)
         {
             let cyc = ((t_sec + 32.0) % 105.0) / 105.0;
             let v_rwy_b = 1701.35;
@@ -1241,7 +1433,7 @@ impl TrafficSim {
             out_buckets[14].push((Vec3::from_uvy(u, 1360.0, twy_y), yaw_ne, 0.0, 0.0, [t_sec as f32, 0.25, LIVERY_VIETJET, 0.0]));
         }
 
-        // 7. JR Haruka & Nankai Rapi:t Express Trains running across Sky Gate Bridge R & Kansai Airport Station!
+        // 7. JR Haruka & Nankai Rapi:t Express Trains
         let p_isl = Vec3::new(1868.0, 0.0, -362.0);
         let p_main = Vec3::new(4609.0, 0.0, 2193.0);
         let br_vec = p_main.sub(p_isl);

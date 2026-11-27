@@ -10,14 +10,16 @@ mod math;
 mod mesh;
 mod terminal1;
 mod terrain;
+mod vehicles;
 
 use aircraft::*;
 use humans::*;
 use map_data::{ORIGIN_LAT_DEG, ORIGIN_LON_DEG};
 use math::Vec3;
 use mesh::{MeshBuilder, Vertex};
+use vehicles::*;
 
-pub const NUM_DYNAMIC_MODELS: usize = 16;
+pub const NUM_DYNAMIC_MODELS: usize = 18;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -33,7 +35,7 @@ struct EngineState {
     dyn_models: Vec<MeshBuilder>,
     traffic: TrafficSim,
     humans: HumanSim,
-    // Per-frame packed GPU instance buffer (flat array across all 16 dynamic models)
+    // Per-frame packed GPU instance buffer (flat array across all 18 dynamic models)
     instances: Vec<InstanceData>,
     draw_infos: [ModelDrawInfo; NUM_DYNAMIC_MODELS],
     // Scratch buckets reused every frame to avoid allocations!
@@ -55,7 +57,7 @@ fn state_mut() -> &'static mut EngineState {
     unsafe { (*ENGINE.0.get()).as_mut().expect("init_world() must be called first") }
 }
 
-/// Build the entire 1mm-precision Kansai International Airport static world & all 16 individual dynamic 3D models.
+/// Build the entire 1mm-precision Kansai International Airport static world & all 18 individual high-poly dynamic 3D models.
 #[no_mangle]
 pub extern "C" fn init_world() -> u32 {
     let mut static_opaque = MeshBuilder::with_capacity(280_000, 620_000);
@@ -71,24 +73,26 @@ pub extern "C" fn init_world() -> u32 {
     // 3. 86.4m Control Tower + MLIT Office, Aeroplaza + Hotel Nikko, Station, 3,750m Sky Gate Bridge R, T2, 20 Fuel Tanks, Mega Solar, 134 OSM Buildings
     landmarks::build_landmarks(&mut static_opaque, &mut static_glass, &mut static_emissive);
 
-    // 4. All 16 Individual Ultra-Detailed Non-Voxel Dynamic 3D Models
+    // 4. All 18 Individual Ultra-High-Poly Non-Voxel Dynamic 3D Models
     let dyn_models = vec![
         build_b787_ana(),           // 0: Boeing 787-9 Dreamliner (ANA, Singapore, Korean)
         build_a350_jal(),           // 1: Airbus A350-900 (JAL, Vietnam Airlines, Cathay Pacific)
         build_b777_heavy(),         // 2: Boeing 777-300ER Heavy (Emirates)
         build_a320_peach(),         // 3: Airbus A321LR (Peach Aviation)
-        build_gse_pushback(),       // 4: Pushback Towing Tractor
-        build_airport_bus(),        // 5: Airport Limousine Bus
+        build_gse_pushback(),       // 4: High-Poly Pushback Towing Tractor
+        build_airport_bus(),        // 5: High-Poly Airport Ramp Shuttle / Limousine Bus
         build_express_train(false), // 6: JR West Haruka 281 Express
         build_express_train(true),  // 7: Nankai Rapi:t 50000 Express
         build_agt_shuttle(),        // 8: T1 AGT Wing Shuttle
         build_cargo_ship(),         // 9: Osaka Bay Container Vessel
         build_human_business(),     // 10: Business Passenger w/ rolling suitcase
         build_human_traveler(),     // 11: Tourist Traveler w/ backpack
-        build_human_pilot(),        // 12: Airline Pilot / Captain
+        build_human_pilot(),        // 12: Playable / NPC Airline Captain Pilot
         build_human_marshaller(),   // 13: Ramp Marshaller w/ helmet, earmuffs & glowing wands
         build_a320_vietjet(),       // 14: Airbus A320 (VietJet Air)
         build_b777f_fedex(),        // 15: Boeing 777F Freighter (FedEx Express)
+        build_follow_me_suv(),      // 16: High-Poly KIX Follow-Me Patrol SUV (Drivable!)
+        build_sports_coupe(),       // 17: High-Poly KIX Apron VIP Sports GT Coupe (Drivable!)
     ];
 
     let total_tris = (static_opaque.indices.len()
@@ -116,6 +120,14 @@ pub extern "C" fn init_world() -> u32 {
         });
     }
     total_tris as u32
+}
+
+/// Hide a specific static parked gate aircraft or GSE tractor when the player boards/drives it in GTA6 mode!
+#[no_mangle]
+pub extern "C" fn set_hidden_entities(parked_plane_idx: i32, gse_idx: i32) {
+    let st = state_mut();
+    st.traffic.hidden_parked_plane = parked_plane_idx;
+    st.traffic.hidden_gse = gse_idx;
 }
 
 /// Step live airport simulation at `time_sec` and pack all dynamic instances relative to f64 camera origin (RTC 1mm precision!).

@@ -162,23 +162,24 @@ fn animate_human_local(pos_in: vec3<f32>, norm_in: vec3<f32>, mat_data: u32, ext
         return array<vec3<f32>, 2>(p, n);
     }
 
-    if (mat_id != 11u || extra.w < 0.5) {
+    if (mat_id != 11u || extra.w < 0.05) {
         return array<vec3<f32>, 2>(p, n);
     }
     let phase = extra.x;
-    let mode = extra.w; // 1.0 = walk cycle, 2.0 = marshaller waving wands
+    let mode = extra.w; // 0.05..1.45 = continuous walk/sprint stride amplitude, >= 1.5 = marshaller waving wands
     let is_l_arm = (part == 3u) || (part == 13u);
     let is_r_arm = (part == 4u) || (part == 14u);
 
     if (mode < 1.5) {
-        let swing = sin(phase);
-        let bob = abs(swing) * 0.025;
+        let amp = clamp(mode, 0.0, 1.45);
+        let swing = sin(phase) * amp;
+        let bob = abs(swing) * 0.026;
         if (p.y > 0.02) {
             p.y += bob;
         }
         if (part == 1u || part == 2u) {
             let sgn = select(-1.0, 1.0, part == 1u);
-            let ang = swing * 0.42 * sgn;
+            let ang = swing * 0.44 * sgn;
             let pivot = vec3<f32>(0.0, 0.86, 0.0);
             let rel = p - pivot;
             let c = cos(ang);
@@ -187,7 +188,7 @@ fn animate_human_local(pos_in: vec3<f32>, norm_in: vec3<f32>, mat_data: u32, ext
             n = vec3<f32>(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
         } else if (is_l_arm || is_r_arm) {
             let sgn = select(1.0, -1.0, is_l_arm);
-            let ang = swing * 0.34 * sgn;
+            let ang = swing * 0.36 * sgn;
             let pivot = vec3<f32>(0.0, 1.39, 0.0);
             let rel = p - pivot;
             let c = cos(ang);

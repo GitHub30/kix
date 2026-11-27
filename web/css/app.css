@@ -1018,3 +1018,219 @@
   }
 }
 
+/* --- GTA6 Open-World On-Foot & Drivable Ground Vehicle HUD (display:none by default -> 0ms CLS!) --- */
+.gta-launch-btn {
+  background: linear-gradient(135deg, #047857, #059669);
+  border-color: #6ee7b7;
+  color: #ffffff;
+}
+
+.gta-launch-btn:hover,
+.gta-launch-btn:focus-visible {
+  background: linear-gradient(135deg, #059669, #10b981);
+  border-color: #ffffff;
+}
+
+.gta-foot-hud,
+.gta-car-hud {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  contain: layout style;
+  font-family: var(--font-mono);
+}
+
+.gta-foot-mode .gta-foot-hud {
+  display: block;
+}
+
+.gta-car-mode .gta-car-hud {
+  display: block;
+}
+
+.gta-foot-mode .hud-bottom,
+.gta-foot-mode .telemetry-panel,
+.gta-foot-mode .mobile-alt-stack,
+.gta-car-mode .hud-bottom,
+.gta-car-mode .telemetry-panel,
+.gta-car-mode .mobile-alt-stack {
+  display: none !important;
+}
+
+.hide-ui .gta-foot-hud,
+.hide-ui .gta-car-hud {
+  display: none !important;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.btn-ico {
+  flex: 0 0 auto;
+  color: #f1f5f9;
+  vertical-align: middle;
+}
+
+.audio-btn {
+  padding-inline: 10px;
+}
+
+.audio-btn .ico-off {
+  display: none;
+}
+
+.audio-btn[aria-pressed="true"] .ico-on {
+  display: none;
+}
+
+.audio-btn[aria-pressed="true"] .ico-off {
+  display: block;
+  color: #fca5a5;
+}
+
+.gta-prompt {
+  position: fixed;
+  bottom: max(84px, calc(env(safe-area-inset-bottom) + 78px));
+  right: max(20px, env(safe-area-inset-right));
+  left: auto;
+  transform: translateY(8px);
+  opacity: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(6, 14, 26, 0.92);
+  border: 1.5px solid #34d399;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(16, 185, 129, 0.35);
+  color: #f8fafc;
+  font-size: 0.84rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  z-index: 29;
+}
+
+.gta-prompt.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.gta-interact-btn {
+  background: linear-gradient(135deg, #059669, #10b981);
+  border-color: #a7f3d0;
+  color: #ffffff;
+  font-weight: 800;
+}
+
+.gta-speedo {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(90px, calc(env(safe-area-inset-bottom) + 82px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 10px 16px;
+  border-radius: var(--radius-card);
+  background: rgba(6, 12, 22, 0.84);
+  border: 1px solid rgba(56, 189, 248, 0.44);
+  color: #ffffff;
+  z-index: 26;
+}
+
+.gta-speed-val {
+  font-size: 1.32rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #7dd3fc;
+}
+
+.gta-mob-foot-actions,
+.gta-mob-pedals {
+  display: none;
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(54px, calc(env(safe-area-inset-bottom) + 52px));
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 27;
+}
+
+.gta-mob-foot-actions .alt-btn {
+  width: auto;
+  min-width: 62px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.pedal-btn {
+  width: 66px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: #ffffff;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.pedal-gas {
+  background: rgba(5, 150, 105, 0.86);
+}
+
+.pedal-brake {
+  background: rgba(220, 38, 38, 0.86);
+}
+
+@media (pointer: coarse), (max-width: 980px), (max-height: 520px) {
+  .kbd-hint {
+    display: none !important;
+  }
+  .gta-foot-mode .brand-card,
+  .gta-car-mode .brand-card {
+    display: none !important;
+  }
+  .gta-foot-mode .hud-top,
+  .gta-car-mode .hud-top {
+    justify-content: flex-end !important;
+  }
+  .gta-foot-mode .hud-top > *:last-child,
+  .gta-car-mode .hud-top > *:last-child {
+    margin-left: auto;
+  }
+  .gta-mob-foot-actions,
+  .gta-mob-pedals {
+    display: flex;
+  }
+  .gta-prompt {
+    bottom: max(58px, calc(env(safe-area-inset-bottom) + 54px));
+    right: max(94px, calc(env(safe-area-inset-right) + 84px));
+    left: auto;
+    padding: 6px 10px;
+    font-size: 0.72rem;
+    gap: 8px;
+  }
+  .gta-speedo {
+    top: max(46px, calc(env(safe-area-inset-top) + 40px));
+    bottom: auto;
+    right: max(12px, env(safe-area-inset-right));
+    padding: 6px 10px;
+  }
+  .gta-speed-val {
+    font-size: 0.98rem;
+  }
+}
+
+

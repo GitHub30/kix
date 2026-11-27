@@ -1,5 +1,5 @@
 // KIX 3D PWA Offline-First Service Worker (GitHub Pages relative-path safe).
-const CACHE_NAME = 'kix-webgpu-v2.0.0';
+const CACHE_NAME = 'kix-webgpu-v3.0.0';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,8 @@ const PRECACHE_ASSETS = [
   './js/renderer.js',
   './js/livery.js',
   './js/flight.js',
+  './js/gta_world.js',
+  './js/audio.js',
   './js/worker.js',
   './js/mobile.js',
   './shaders/common.wgsl',

@@ -16,23 +16,23 @@
 export const NUM_LIVERIES = 10;
 
 export const AIRLINE_CATALOG = [
-  { id: 0, code: 'ANA', name: 'ANA 全日本空輸', model: 'Boeing 787-9', reg: 'JA873A', modelId: 0, length: 62.81, span: 60.12, gearH: 2.65, maxKts: 510, accel: 13.5, fuseSx: 0.607 },
-  { id: 1, code: 'JAL', name: 'JAL 日本航空', model: 'Airbus A350-900', reg: 'JA14XJ', modelId: 1, length: 66.80, span: 64.75, gearH: 2.75, maxKts: 515, accel: 13.8, fuseSx: 0.584 },
-  { id: 2, code: 'APJ', name: 'Peach Aviation', model: 'Airbus A321LR', reg: 'JA902P', modelId: 3, length: 44.51, span: 35.80, gearH: 2.02, maxKts: 470, accel: 14.5, fuseSx: 0.595 },
-  { id: 3, code: 'HVN', name: 'Vietnam Airlines', model: 'Airbus A350-900', reg: 'VN-A886', modelId: 1, length: 66.80, span: 64.75, gearH: 2.75, maxKts: 515, accel: 13.8, fuseSx: 0.584 },
-  { id: 4, code: 'VJC', name: 'VietJet Air', model: 'Airbus A320', reg: 'VN-A695', modelId: 14, length: 37.57, span: 35.80, gearH: 1.96, maxKts: 465, accel: 15.0, fuseSx: 0.702 },
-  { id: 5, code: 'UAE', name: 'Emirates', model: 'Boeing 777-300ER', reg: 'A6-EGU', modelId: 2, length: 73.86, span: 64.80, gearH: 2.95, maxKts: 520, accel: 13.2, fuseSx: 0.541 },
-  { id: 6, code: 'SIA', name: 'Singapore Airlines', model: 'Boeing 787-10', reg: '9V-SCJ', modelId: 0, length: 62.81, span: 60.12, gearH: 2.65, maxKts: 510, accel: 13.5, fuseSx: 0.607 },
-  { id: 7, code: 'KAL', name: 'Korean Air', model: 'Boeing 787-10', reg: 'HL8515', modelId: 0, length: 62.81, span: 60.12, gearH: 2.65, maxKts: 510, accel: 13.5, fuseSx: 0.607 },
-  { id: 8, code: 'CPA', name: 'Cathay Pacific', model: 'Airbus A350-900', reg: 'B-LRA', modelId: 1, length: 66.80, span: 64.75, gearH: 2.75, maxKts: 515, accel: 13.8, fuseSx: 0.584 },
-  { id: 9, code: 'FDX', name: 'FedEx Express', model: 'Boeing 777F', reg: 'N879FD', modelId: 15, length: 63.73, span: 64.80, gearH: 2.95, maxKts: 510, accel: 14.0, fuseSx: 0.627 },
+  { id: 0, code: 'ANA', name: 'ANA 全日本空輸', model: 'Boeing 787-9', reg: 'JA873A', modelId: 0, length: 62.81, span: 60.12, gearH: 3.00, maxKts: 510, accel: 13.5, fuseSx: 0.607 },
+  { id: 1, code: 'JAL', name: 'JAL 日本航空', model: 'Airbus A350-900', reg: 'JA14XJ', modelId: 1, length: 66.80, span: 64.75, gearH: 3.12, maxKts: 515, accel: 13.8, fuseSx: 0.584 },
+  { id: 2, code: 'APJ', name: 'Peach Aviation', model: 'Airbus A321LR', reg: 'JA902P', modelId: 3, length: 44.51, span: 35.80, gearH: 2.08, maxKts: 470, accel: 14.5, fuseSx: 0.595 },
+  { id: 3, code: 'HVN', name: 'Vietnam Airlines', model: 'Airbus A350-900', reg: 'VN-A886', modelId: 1, length: 66.80, span: 64.75, gearH: 3.12, maxKts: 515, accel: 13.8, fuseSx: 0.584 },
+  { id: 4, code: 'VJC', name: 'VietJet Air', model: 'Airbus A320', reg: 'VN-A695', modelId: 14, length: 37.57, span: 35.80, gearH: 2.04, maxKts: 465, accel: 15.0, fuseSx: 0.702 },
+  { id: 5, code: 'UAE', name: 'Emirates', model: 'Boeing 777-300ER', reg: 'A6-EGU', modelId: 2, length: 73.86, span: 64.80, gearH: 3.28, maxKts: 520, accel: 13.2, fuseSx: 0.541 },
+  { id: 6, code: 'SIA', name: 'Singapore Airlines', model: 'Boeing 787-10', reg: '9V-SCJ', modelId: 0, length: 62.81, span: 60.12, gearH: 3.00, maxKts: 510, accel: 13.5, fuseSx: 0.607 },
+  { id: 7, code: 'KAL', name: 'Korean Air', model: 'Boeing 787-10', reg: 'HL8515', modelId: 0, length: 62.81, span: 60.12, gearH: 3.00, maxKts: 510, accel: 13.5, fuseSx: 0.607 },
+  { id: 8, code: 'CPA', name: 'Cathay Pacific', model: 'Airbus A350-900', reg: 'B-LRA', modelId: 1, length: 66.80, span: 64.75, gearH: 3.12, maxKts: 515, accel: 13.8, fuseSx: 0.584 },
+  { id: 9, code: 'FDX', name: 'FedEx Express', model: 'Boeing 777F', reg: 'N879FD', modelId: 15, length: 63.73, span: 64.80, gearH: 3.28, maxKts: 510, accel: 14.0, fuseSx: 0.627 },
 ];
 
 const W = 2048;
 const H = 1024;
 const PW = 1024;
 const PH = 512;
-const TAIL_SX = 0.89; // Exact compensation for 512x384 (1.333:1) mapped onto ~1.50:1 physical fin bbox!
+const TAIL_SX = 0.835; // Exact 1:1 circular compensation for (504/376) mapped onto A350 swept tail fin (19.105/11.90)!
 const ENG_SX = 1.62;  // Exact compensation for 512x192 (2.667:1) mapped onto ~1.64:1 physical nacelle!
 
 function makeCanvas(w, h) {
@@ -71,6 +71,26 @@ function drawStar5(ctx, cx, cy, R, r, color) {
   }
   ctx.closePath();
   ctx.fill();
+}
+
+// Helper: Authentic 5-triangle origami pentagon Star Alliance emblem!
+function drawStarAllianceLogo(ctx, cx, cy, R, sx = 1.0) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(sx, 1.0);
+  for (let i = 0; i < 5; i++) {
+    const a0 = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+    const a1 = a0 + 0.44;
+    const a2 = a0 - 0.24;
+    ctx.fillStyle = i % 2 === 0 ? '#182436' : '#3d4c62';
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a0) * R, Math.sin(a0) * R);
+    ctx.lineTo(Math.cos(a1) * R * 0.42, Math.sin(a1) * R * 0.42);
+    ctx.lineTo(Math.cos(a2) * R * 0.26, Math.sin(a2) * R * 0.26);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 // Helper: Draw Vietnam flag (red rectangle + golden 5-point star)
@@ -163,7 +183,7 @@ function drawKoreaFlag(ctx, x, y, w, h) {
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI); ctx.fill();
 }
 
-// Helper: Draw iconic Vietnam Airlines Fuller Rounded-Tip Golden Lotus Emblem (exact match to VN-A886 photo!)
+// Helper: Draw iconic Vietnam Airlines Open-Heart 10-Petal Golden Lotus (exact match to VN-A886 photo — crisp teal negative-space channels between EVERY petal!)
 function drawGoldenLotus(ctx, cx, cy, scale, sx = 1.0, maskColor = null) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -172,64 +192,69 @@ function drawGoldenLotus(ctx, cx, cy, scale, sx = 1.0, maskColor = null) {
   if (maskColor) {
     ctx.fillStyle = maskColor;
   } else {
-    const grad = ctx.createLinearGradient(0, -1.02, 0, 0.34);
-    grad.addColorStop(0.0, '#efd078');
-    grad.addColorStop(0.55, '#d6a43e');
-    grad.addColorStop(1.0, '#b58426');
+    const grad = ctx.createLinearGradient(0, -1.04, 0, 0.38);
+    grad.addColorStop(0.0, '#f4d678');
+    grad.addColorStop(0.55, '#dca93a');
+    grad.addColorStop(1.0, '#b88622');
     ctx.fillStyle = grad;
   }
 
-  // Graceful fuller teardrop lotus petals with authentic soft rounded tips & open heart spacing!
-  const drawPetal = (side, x0, y0, c1x, c1y, c2x, c2y, tx, ty, b1x, b1y, b2x, b2y) => {
+  // 1. Delicate detached golden center seed bud floating inside the open deep-teal teardrop heart!
+  ctx.beginPath();
+  ctx.moveTo(0, -0.22);
+  ctx.bezierCurveTo(0.072, -0.15, 0.076, 0.02, 0, 0.08);
+  ctx.bezierCurveTo(-0.076, 0.02, -0.072, -0.15, 0, -0.22);
+  ctx.closePath();
+  ctx.fill();
+
+  // Slim curved U-cradle ribbon directly below the center bud (leaves crisp teal ring around bud!)
+  ctx.beginPath();
+  ctx.moveTo(-0.15, 0.02);
+  ctx.bezierCurveTo(-0.14, 0.16, 0.14, 0.16, 0.15, 0.02);
+  ctx.bezierCurveTo(0.16, 0.21, -0.16, 0.21, -0.15, 0.02);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. Four gracefully curved, cleanly separated slender golden petal pairs with explicit deep-teal negative-space channels!
+  for (const s of [-1, 1]) {
+    // Pair 1: Tallest inner curving flame petals bowing gently inward at the crown around the open teal heart!
     ctx.beginPath();
-    ctx.moveTo(side * x0, y0);
-    ctx.bezierCurveTo(side * c1x, c1y, side * c2x, c2y, side * tx, ty);
-    ctx.bezierCurveTo(side * b1x, b1y, side * b2x, b2y, side * x0, y0);
+    ctx.moveTo(s * 0.11, 0.19);
+    ctx.bezierCurveTo(s * 0.29, -0.05, s * 0.30, -0.58, s * 0.16, -1.02);
+    ctx.bezierCurveTo(s * 0.10, -0.78, s * 0.09, -0.30, s * 0.17, 0.06);
+    ctx.quadraticCurveTo(s * 0.14, 0.15, s * 0.11, 0.19);
     ctx.closePath();
     ctx.fill();
-  };
 
-  for (const side of [-1, 1]) {
-    // 1. Tall inner curving lotus petals (full graceful body arching gently inward at top!)
-    drawPetal(side,
-      0.03, 0.04,
-      0.04, -0.44,  0.14, -0.86,  0.11, -1.04,
-      0.34, -0.82,  0.34, -0.28
-    );
-    // 2. Broad sweeping mid-outer lotus petals fanning elegantly outward!
-    drawPetal(side,
-      0.16, 0.12,
-      0.32, -0.22,  0.54, -0.58,  0.64, -0.78,
-      0.74, -0.36,  0.56, 0.04
-    );
-    // 3. Lower wide cradling petals framing the golden lotus base!
-    drawPetal(side,
-      0.22, 0.22,
-      0.54, 0.10,   0.82, -0.06,  0.96, -0.24,
-      0.92, 0.08,   0.60, 0.24
-    );
+    // Pair 2: Sweeping mid-outer tall petals (explicit >=0.075 teal channel separating cleanly from Pair 1!)
+    ctx.beginPath();
+    ctx.moveTo(s * 0.22, 0.23);
+    ctx.bezierCurveTo(s * 0.48, 0.02, s * 0.62, -0.36, s * 0.54, -0.82);
+    ctx.bezierCurveTo(s * 0.41, -0.56, s * 0.33, -0.18, s * 0.20, 0.17);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pair 3: Broad outer sweeping petals fanning gracefully at ~58° (crisp teal channel from Pair 2!)
+    ctx.beginPath();
+    ctx.moveTo(s * 0.28, 0.27);
+    ctx.bezierCurveTo(s * 0.60, 0.18, s * 0.84, -0.04, s * 0.86, -0.36);
+    ctx.bezierCurveTo(s * 0.66, -0.24, s * 0.46, 0.02, s * 0.26, 0.22);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pair 4: Low cradling base scroll petals curving cleanly along bottom calyx (crisp teal channel from Pair 3!)
+    ctx.beginPath();
+    ctx.moveTo(s * 0.14, 0.32);
+    ctx.bezierCurveTo(s * 0.44, 0.40, s * 0.72, 0.34, s * 0.82, 0.14);
+    ctx.bezierCurveTo(s * 0.64, 0.22, s * 0.38, 0.28, s * 0.14, 0.26);
+    ctx.closePath();
+    ctx.fill();
   }
-
-  // Iconic central lotus heart bud & inner golden arch ring!
-  ctx.beginPath();
-  ctx.moveTo(0, -0.34);
-  ctx.bezierCurveTo(-0.14, -0.18, -0.14, 0.04, 0, 0.10);
-  ctx.bezierCurveTo( 0.14,  0.04,  0.14, -0.18, 0, -0.34);
-  ctx.closePath();
-  ctx.fill();
-
-  // Graceful wide lotus pedestal arc uniting the base petals cleanly!
-  ctx.beginPath();
-  ctx.moveTo(-0.74, 0.28);
-  ctx.quadraticCurveTo(0, 0.14, 0.74, 0.28);
-  ctx.quadraticCurveTo(0, 0.40, -0.74, 0.28);
-  ctx.closePath();
-  ctx.fill();
 
   ctx.restore();
 }
 
-// Helper: Draw authentic JAL Feathered Crimson Tsurumaru (鶴丸 — 7 curved tapering wing feathers + slender S-neck + JAL!)
+// Helper: Draw authentic Razor-Sharp Circular JAL Crimson Tsurumaru (鶴丸 — exact match to images.jpeg!)
 function drawJALTsurumaru(ctx, cx, cy, R, isStarboard, sx = 1.0) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -237,97 +262,71 @@ function drawJALTsurumaru(ctx, cx, cy, R, isStarboard, sx = 1.0) {
   ctx.save();
   if (isStarboard) ctx.scale(-1, 1);
 
-  ctx.fillStyle = '#d4001c';
-  ctx.strokeStyle = '#d4001c';
+  const crimson = '#d4001c';
+  const white = '#fafbfd';
 
-  // 1. Open-top graceful sweeping feathered wings (7 curved tapering primary feathers per side — NO thick rubber outer ring!)
-  for (const sgn of [-1, 1]) {
-    // Lower solid wing base shoulder
-    ctx.beginPath();
-    ctx.moveTo(0, R * 0.16);
-    ctx.bezierCurveTo(sgn * R * 0.46, R * 0.18, sgn * R * 0.88, R * 0.02, sgn * R * 0.96, -R * 0.26);
-    ctx.bezierCurveTo(sgn * R * 0.86, R * 0.46, sgn * R * 0.48, R * 0.96, 0, R * 0.98);
-    ctx.closePath();
-    ctx.fill();
+  // 1. Commanding full circular crimson outer disc (matches images.jpeg!)
+  ctx.fillStyle = crimson;
+  ctx.beginPath();
+  ctx.arc(0, 0, R, 0, Math.PI * 2);
+  ctx.fill();
 
-    // 7 iconic sweeping curved crimson wing feathers fanning around the circular perimeter up to an open crown!
-    const numF = 7;
-    for (let i = 0; i < numF; i++) {
-      const f = i / (numF - 1); // 0 = lowest side feather, 1 = topmost tip feather arching nearly to crown
-      const aBase = Math.PI * (0.14 - f * 0.56); // Sweeps from lower side up to top arch!
-      const rIn = R * (0.48 + f * 0.14);
-      const rOut = R * (0.98 - f * 0.02);
-      const aTip = aBase - Math.PI * (0.12 + f * 0.10);
-      const wBase = R * (0.072 - f * 0.018);
+  // 2. Compact graceful upper-center white sky heart cavity (~34% width -> leaves broad lush solid crimson wings!)
+  ctx.fillStyle = white;
+  ctx.beginPath();
+  ctx.moveTo(0, R * 0.12);
+  ctx.bezierCurveTo(-R * 0.36, R * 0.04, -R * 0.42, -R * 0.46, -R * 0.14, -R * 0.68);
+  ctx.lineTo(-R * 0.08, -R * 1.03);
+  ctx.lineTo( R * 0.08, -R * 1.03);
+  ctx.lineTo( R * 0.14, -R * 0.68);
+  ctx.bezierCurveTo( R * 0.42, -R * 0.46,  R * 0.36, R * 0.04, 0, R * 0.12);
+  ctx.closePath();
+  ctx.fill();
 
-      const x0 = sgn * Math.cos(aBase) * rIn;
-      const y0 = Math.sin(aBase) * rIn;
-      const xTip = sgn * Math.cos(aTip) * rOut;
-      const yTip = Math.sin(aTip) * rOut;
-      const aMid = (aBase + aTip) * 0.5;
-      const cpOutX = sgn * Math.cos(aMid) * (rOut * 1.03);
-      const cpOutY = Math.sin(aMid) * (rOut * 1.03);
-      const cpInX = sgn * Math.cos(aMid + 0.08) * ((rIn + rOut) * 0.54);
-      const cpInY = Math.sin(aMid + 0.08) * ((rIn + rOut) * 0.54);
-
-      ctx.beginPath();
-      ctx.moveTo(x0, y0 + wBase);
-      ctx.quadraticCurveTo(cpOutX, cpOutY, xTip, yTip);
-      ctx.quadraticCurveTo(cpInX, cpInY, x0, y0 - wBase * 0.72);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  // 2. Carve crisp white curved feather separations inside the mid-wing (authentic JAL Tsurumaru filigree!)
-  ctx.strokeStyle = '#f9fbfd';
-  ctx.lineWidth = R * 0.036;
+  // 3. Five delicate, thin (0.022*R) curved concentric feather slits sweeping gracefully along the curved wings (NO spiky spokes!)
+  ctx.strokeStyle = white;
   ctx.lineCap = 'round';
   for (const sgn of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const f = i / 3;
-      const x0 = sgn * R * (0.42 + f * 0.08);
-      const y0 = R * (0.36 - f * 0.18);
-      const cpx = sgn * R * (0.76 - f * 0.04);
-      const cpy = R * (0.20 - f * 0.22);
-      const x1 = sgn * R * (0.88 - f * 0.10);
-      const y1 = R * (-0.06 - f * 0.24);
+    const slits = [
+      // [x0, y0, cx, cy, x1, y1, lw]
+      [0.24, -0.58, 0.46, -0.78, 0.34, -0.92, 0.024],
+      [0.34, -0.44, 0.62, -0.66, 0.58, -0.78, 0.024],
+      [0.38, -0.26, 0.72, -0.48, 0.74, -0.58, 0.024],
+      [0.36, -0.08, 0.76, -0.26, 0.86, -0.34, 0.023],
+      [0.28,  0.08, 0.74, -0.02, 0.90, -0.08, 0.022],
+    ];
+    for (const [x0, y0, cpx, cpy, x1, y1, lw] of slits) {
+      ctx.lineWidth = R * lw;
       ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.quadraticCurveTo(cpx, cpy, x1, y1);
+      ctx.moveTo(sgn * x0 * R, y0 * R);
+      ctx.quadraticCurveTo(sgn * cpx * R, cpy * R, sgn * x1 * R, y1 * R);
       ctx.stroke();
     }
   }
 
-  // 3. Slender graceful crane S-neck, sculpted tiny head & delicate pointed beak!
-  ctx.fillStyle = '#d4001c';
+  // 4. Graceful slender S-curved crimson crane neck, refined head & pointed beak arching cleanly inside compact white sky cavity!
+  ctx.fillStyle = crimson;
   ctx.beginPath();
-  ctx.moveTo(-R * 0.09, R * 0.22);
-  ctx.bezierCurveTo(-R * 0.16, -R * 0.18, -R * 0.06, -R * 0.68, R * 0.10, -R * 0.72);
-  ctx.bezierCurveTo(R * 0.21, -R * 0.74, R * 0.24, -R * 0.60, R * 0.12, -R * 0.56);
-  ctx.bezierCurveTo(R * 0.02, -R * 0.52, R * 0.02, -R * 0.14, R * 0.11, R * 0.22);
+  ctx.moveTo(-R * 0.07, R * 0.16);
+  ctx.bezierCurveTo(-R * 0.16, -R * 0.14, -R * 0.10, -R * 0.56, R * 0.05, -R * 0.60);
+  ctx.bezierCurveTo(R * 0.16, -R * 0.62, R * 0.19, -R * 0.50, R * 0.09, -R * 0.46);
+  ctx.bezierCurveTo(R * 0.00, -R * 0.42, R * 0.00, -R * 0.12, R * 0.08, R * 0.16);
   ctx.closePath();
   ctx.fill();
-  // Sharp slender beak
   ctx.beginPath();
-  ctx.moveTo(R * 0.17, -R * 0.69);
-  ctx.lineTo(R * 0.36, -R * 0.61);
-  ctx.lineTo(R * 0.16, -R * 0.59);
+  ctx.moveTo(R * 0.13, -R * 0.57);
+  ctx.lineTo(R * 0.30, -R * 0.49);
+  ctx.lineTo(R * 0.12, -R * 0.48);
   ctx.closePath();
-  ctx.fill();
-
-  // 4. Clean curved red chest/tail fan at lower center for crisp white 'JAL'
-  ctx.beginPath();
-  ctx.ellipse(0, R * 0.44, R * 0.50, R * 0.44, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
-  // 5. Crisp upright classic white serif 'JAL' inside lower crimson chest (never mirrored!)
+  // 5. Crisp upright classic white serif 'JAL' centered cleanly inside solid crimson lower crescent (never mirrored!)
   ctx.fillStyle = '#ffffff';
-  ctx.font = `900 ${Math.round(R * 0.35)}px Georgia, "Times New Roman", serif`;
+  ctx.font = `900 ${Math.round(R * 0.32)}px Georgia, "Times New Roman", serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  fillHeavyText(ctx, 'JAL', 0, R * 0.44, 1.2);
+  fillHeavyText(ctx, 'JAL', 0, R * 0.48, 1.1);
 
   ctx.restore();
 }
@@ -532,8 +531,9 @@ function drawAerospaceDetails(ctx, pbrCtx, y0, h, isStarboard, opts) {
   ctx.fillRect(0, y0 + h * 0.76, W, h * 0.24);
 
   // 2. Passenger Boarding Doors (1:1 aspect-corrected width via fuseSx!)
+  const l1 = opts.l1Pos ?? (narrowbody ? 0.155 : 0.148);
   const doors = hasWindows
-    ? (narrowbody ? [0.155, 0.815] : [0.148, 0.355, 0.618, 0.812])
+    ? (narrowbody ? [l1, 0.815] : [l1, 0.355, 0.618, 0.812])
     : [0.138];
 
   for (const dnx of doors) {
@@ -559,15 +559,15 @@ function drawAerospaceDetails(ctx, pbrCtx, y0, h, isStarboard, opts) {
     ctx.fillRect(dx - 4 * fuseSx, dy + dh - 7, 8 * fuseSx, 2.5);
   }
 
-  // Narrowbody twin overwing emergency exits
+  // Narrowbody twin overwing emergency exits (optional authentic canary-yellow outline on VietJet A320!)
   if (hasWindows && narrowbody) {
-    for (const enx of [0.468, 0.502]) {
+    for (const enx of [0.464, 0.498]) {
       const ex = mapX(enx);
-      const ew = 18 * fuseSx;
-      const eh = h * 0.16;
-      const ey = y0 + h * 0.355;
-      ctx.strokeStyle = doorBorder;
-      ctx.lineWidth = 1.6;
+      const ew = 19 * fuseSx;
+      const eh = h * 0.17;
+      const ey = y0 + h * 0.352;
+      ctx.strokeStyle = opts.overwingYellow ? '#ffe619' : doorBorder;
+      ctx.lineWidth = opts.overwingYellow ? 2.6 : 1.6;
       ctx.beginPath();
       ctx.roundRect(ex - ew * 0.5, ey, ew, eh, 3);
       ctx.stroke();
@@ -603,10 +603,11 @@ function drawAerospaceDetails(ctx, pbrCtx, y0, h, isStarboard, opts) {
   // 3. Individual Tall Vertical Oval Recessed Cabin Windows (EXACT 1:1 aspect ratio via fuseSx!)
   if (hasWindows) {
     const wy = y0 + h * windowYFrac;
-    const winW = (narrowbody ? 13.0 : 11.4) * fuseSx; // Compensated -> renders as authentic tall oval!
-    const winH = narrowbody ? 19.0 : 16.2;
-    const step = narrowbody ? 0.0155 : 0.0112;
-    const startNx = narrowbody ? 0.188 : 0.174;
+    const isB787 = !!opts.b787Windows;
+    const winW = (isB787 ? 13.0 : narrowbody ? 12.6 : 11.4) * fuseSx; // Authentic taller B787 Dreamliner windows!
+    const winH = isB787 ? 21.5 : narrowbody ? 18.8 : 16.2;
+    const step = narrowbody ? 0.0134 : 0.0112;
+    const startNx = narrowbody ? l1 + 0.030 : l1 + 0.025;
     const endNx = narrowbody ? 0.788 : 0.790;
     const pScaleX = PW / W;
     const pScaleY = PH / H;
@@ -621,23 +622,23 @@ function drawAerospaceDetails(ctx, pbrCtx, y0, h, isStarboard, opts) {
 
       const wx = mapX(nx);
       // Outer metallic aluminum window bezel
-      ctx.fillStyle = darkFuselage ? 'rgba(218,232,242,0.48)' : 'rgba(130,142,158,0.52)';
+      ctx.fillStyle = darkFuselage ? 'rgba(218,232,242,0.44)' : 'rgba(130,142,158,0.52)';
       ctx.beginPath();
       ctx.roundRect(wx - winW * 0.5 - 0.9, wy - winH * 0.5 - 1.0, winW + 1.8, winH + 2.0, winW * 0.5);
       ctx.fill();
 
-      // Deep dark tinted cabin glass
+      // Deep dark tinted cabin glass + realistic dark-slate dimmable/closed shade (ZERO bright square aliasing!)
       const rnd = Math.sin(idx * 12.9898 + seed * 78.233) * 43758.5453;
       const frac = rnd - Math.floor(rnd);
       const shadeClosed = frac > 0.80;
-      ctx.fillStyle = shadeClosed ? '#6b7582' : '#0f1a28';
+      ctx.fillStyle = shadeClosed ? '#2b3542' : '#0d1826';
       ctx.beginPath();
       ctx.roundRect(wx - winW * 0.5, wy - winH * 0.5, winW, winH, winW * 0.45);
       ctx.fill();
 
       if (!shadeClosed) {
-        ctx.fillStyle = 'rgba(165,210,248,0.28)';
-        ctx.fillRect(wx - winW * 0.28, wy - winH * 0.34, winW * 0.56, winH * 0.22);
+        ctx.fillStyle = 'rgba(165,210,248,0.24)';
+        ctx.fillRect(wx - winW * 0.28, wy - winH * 0.34, winW * 0.56, winH * 0.20);
       }
 
       const glowB = shadeClosed ? 32 : (frac > 0.18 ? 242 : 85);
@@ -795,6 +796,155 @@ function drawFuselageBoth(ctx, pbrCtx, painter, detailOpts) {
 }
 
 // =================================================================================================
+// FONT-INDEPENDENT VECTOR CALLIGRAPHY & ALLIANCE EMBLEMS
+// =================================================================================================
+
+function drawSkyTeamLogo(c, cx, cy, r, sx) {
+  c.save();
+  c.translate(cx, cy);
+  c.scale(sx, 1.0);
+  // Metallic silver outer medallion disc with deep navy-silver backing
+  const bg = c.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+  bg.addColorStop(0.0, '#1e3a5f');
+  bg.addColorStop(1.0, '#0c2038');
+  c.fillStyle = bg;
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = '#dce6f0';
+  c.lineWidth = Math.max(1.8, r * 0.14);
+  c.stroke();
+
+  // Iconic SkyTeam sweeping metallic-silver ribbon spiral swoosh inside disc!
+  c.strokeStyle = '#f2f7fc';
+  c.lineCap = 'round';
+  c.lineWidth = Math.max(2.1, r * 0.19);
+  c.beginPath();
+  c.moveTo(-r * 0.62, r * 0.24);
+  c.bezierCurveTo(-r * 0.56, -r * 0.58, r * 0.52, -r * 0.68, r * 0.56, -r * 0.04);
+  c.bezierCurveTo(r * 0.58, r * 0.44, -r * 0.14, r * 0.58, -r * 0.22, r * 0.12);
+  c.bezierCurveTo(-r * 0.26, -r * 0.18, r * 0.24, -r * 0.22, r * 0.20, r * 0.08);
+  c.stroke();
+
+  // Secondary inner accent arc
+  c.strokeStyle = '#9cc0df';
+  c.lineWidth = Math.max(1.1, r * 0.09);
+  c.beginPath();
+  c.moveTo(-r * 0.34, r * 0.48);
+  c.quadraticCurveTo(r * 0.38, r * 0.52, r * 0.54, -r * 0.24);
+  c.stroke();
+  c.restore();
+}
+
+/// Pure Canvas2D filled variable-width Diwani reed-pen vector calligraphy for Emirates gold Arabic 'الإمارات'
+function drawEmiratesArabicVector(c, cx, cy, scaleX, scaleY, fill) {
+  c.save();
+  c.translate(cx, cy);
+  c.scale(scaleX, scaleY);
+  c.fillStyle = fill;
+
+  // Reading right-to-left: Alif (ا), Lam-Alif (لا) + Hamza (إ), Meem-Alif (ما), Ra (ر), Alif (ا), Ta (ت)
+  // 1. Rightmost tall chiseled Alif (ا)
+  c.beginPath();
+  c.moveTo(64, -27);
+  c.lineTo(71, -22);
+  c.bezierCurveTo(70, -5, 68, 8, 65, 18);
+  c.lineTo(60, 14);
+  c.bezierCurveTo(62, 4, 63, -10, 64, -27);
+  c.closePath();
+  c.fill();
+
+  // 2. Intertwined bold calligraphic Lam-Alif (لا) + lower Hamza (إ)
+  // Lam descending right-to-left into thick sweeping foot
+  c.beginPath();
+  c.moveTo(50, -27);
+  c.lineTo(57, -22);
+  c.bezierCurveTo(56, -4, 52, 8, 40, 16);
+  c.lineTo(56, 12);
+  c.bezierCurveTo(58, 16, 56, 19, 51, 20);
+  c.lineTo(31, 19);
+  c.bezierCurveTo(30, 15, 34, 11, 41, 6);
+  c.bezierCurveTo(47, 0, 50, -11, 50, -27);
+  c.closePath();
+  c.fill();
+  // Crossing inner Alif diagonal stroke of Lam-Alif
+  c.beginPath();
+  c.moveTo(35, -21);
+  c.lineTo(42, -17);
+  c.bezierCurveTo(45, -4, 49, 6, 54, 14);
+  c.lineTo(48, 17);
+  c.bezierCurveTo(42, 7, 38, -5, 35, -21);
+  c.closePath();
+  c.fill();
+  // Chiseled Hamza beneath Lam-Alif
+  c.beginPath();
+  c.moveTo(48, 22);
+  c.bezierCurveTo(42, 22, 39, 25, 45, 27);
+  c.lineTo(49, 29);
+  c.bezierCurveTo(40, 31, 35, 27, 38, 23);
+  c.bezierCurveTo(40, 20, 45, 19, 48, 22);
+  c.closePath();
+  c.fill();
+
+  // 3. Bold Meem-Alif (ما): lush calligraphic teardrop loop sweeping up into chiseled tall Alif
+  c.beginPath();
+  c.moveTo(25, 5);
+  c.bezierCurveTo(26, -4, 14, -6, 10, 3);
+  c.bezierCurveTo(7, 9, 4, 10, 2, 7);
+  c.bezierCurveTo(1, -2, 2, -14, 3, -27);
+  c.lineTo(-4, -22);
+  c.bezierCurveTo(-4, -8, -5, 6, -3, 13);
+  c.bezierCurveTo(0, 20, 11, 19, 19, 16);
+  c.bezierCurveTo(24, 14, 26, 9, 25, 5);
+  c.closePath();
+  c.fill();
+  // Small white/negative eye inside Meem loop via evenodd carve (handled cleanly by subtle inner arc if opaque, or filled solid bold teardrop matching authentic Emirates solid Diwani Meem!)
+
+  // 4. Sweeping graceful crescent Ra (ر) plunging below baseline to tapered reed tip
+  c.beginPath();
+  c.moveTo(-10, -2);
+  c.lineTo(-15, 2);
+  c.bezierCurveTo(-15, 12, -21, 19, -34, 24);
+  c.lineTo(-32, 27);
+  c.bezierCurveTo(-15, 24, -8, 14, -7, 2);
+  c.closePath();
+  c.fill();
+
+  // 5. Tall chiseled vertical Alif (ا)
+  c.beginPath();
+  c.moveTo(-29, -26);
+  c.lineTo(-22, -21);
+  c.bezierCurveTo(-23, -5, -24, 7, -26, 16);
+  c.lineTo(-32, 13);
+  c.bezierCurveTo(-30, 4, -29, -10, -29, -26);
+  c.closePath();
+  c.fill();
+
+  // 6. Wide horizontal calligraphic Ta (ت) sweeping bowl + twin chiseled diamond dots above
+  c.beginPath();
+  c.moveTo(-40, -1);
+  c.lineTo(-45, 3);
+  c.bezierCurveTo(-45, 10, -52, 13, -63, 13);
+  c.bezierCurveTo(-71, 13, -75, 9, -74, -2);
+  c.lineTo(-80, 3);
+  c.bezierCurveTo(-81, 16, -71, 21, -59, 20);
+  c.bezierCurveTo(-45, 19, -37, 13, -38, 2);
+  c.closePath();
+  c.fill();
+
+  for (const dx of [-53, -64]) {
+    c.beginPath();
+    c.moveTo(dx, -11);
+    c.lineTo(dx + 4.4, -6.2);
+    c.lineTo(dx, -1.4);
+    c.lineTo(dx - 4.4, -6.2);
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+
+// =================================================================================================
 // ALL 10 ULTRA-PHOTOREALISTIC AIRLINE LIVERIES (1:1 Aspect Compensated & 1mm Photo-Matched!)
 // =================================================================================================
 
@@ -818,25 +968,25 @@ function paintLivery(id, ctx, pbrCtx) {
       c.save();
       if (isStbd) { c.translate(W, 0); c.scale(-1, 1); }
 
-      // Mohican bright cyan-blue lower wave (bold vibrant ribbon sweeping across mid/aft windows!)
+      // Mohican bright cyan-blue lower wave razor-tapered smoothly to a crisp needle tip near the nose!
       c.fillStyle = '#00a8ea';
       c.beginPath();
-      c.moveTo(W * 0.14, y0 + h * 0.50);
-      c.bezierCurveTo(W * 0.38, y0 + h * 0.45, W * 0.68, y0 + h * 0.30, W * 0.89, y0 + h * 0.16);
+      c.moveTo(W * 0.065, y0 + h * 0.512);
+      c.bezierCurveTo(W * 0.34, y0 + h * 0.455, W * 0.68, y0 + h * 0.30, W * 0.89, y0 + h * 0.16);
       c.lineTo(W * 1.00, y0 + h * 0.14);
       c.lineTo(W * 1.00, y0 + h * 0.46);
-      c.bezierCurveTo(W * 0.74, y0 + h * 0.52, W * 0.44, y0 + h * 0.58, W * 0.14, y0 + h * 0.545);
+      c.bezierCurveTo(W * 0.74, y0 + h * 0.52, W * 0.40, y0 + h * 0.565, W * 0.065, y0 + h * 0.514);
       c.closePath();
       c.fill();
 
-      // Deep Triton Blue primary upper wave rising cleanly across mid-cabin windows straight into vertical tail!
+      // Deep Triton Blue primary upper wave tapering smoothly to a razor point near the nose!
       c.fillStyle = '#0b3286';
       c.beginPath();
-      c.moveTo(W * 0.04, y0 + h * 0.49);
-      c.bezierCurveTo(W * 0.32, y0 + h * 0.44, W * 0.58, y0 + h * 0.25, W * 0.84, y0 + h * 0.00);
+      c.moveTo(W * 0.012, y0 + h * 0.515);
+      c.bezierCurveTo(W * 0.28, y0 + h * 0.445, W * 0.58, y0 + h * 0.25, W * 0.84, y0 + h * 0.00);
       c.lineTo(W * 1.00, y0 + h * 0.00);
       c.lineTo(W * 1.00, y0 + h * 0.23);
-      c.bezierCurveTo(W * 0.70, y0 + h * 0.38, W * 0.38, y0 + h * 0.50, W * 0.04, y0 + h * 0.53);
+      c.bezierCurveTo(W * 0.70, y0 + h * 0.38, W * 0.34, y0 + h * 0.495, W * 0.012, y0 + h * 0.519);
       c.closePath();
       c.fill();
 
@@ -845,7 +995,7 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fillRect(0, y0 + h * 0.80, W, h * 0.20);
       c.restore();
 
-      // 1:1 Undistorted Left-to-Right "ANA //  Inspiration of JAPAN  ●" (true circular red Hinomaru!)
+      // 1:1 Undistorted Left-to-Right "ANA //  Inspiration of JAPAN  ●" (authentic wide 20° wing-slash & true circular Hinomaru!)
       const groupLeft = isStbd ? W * 0.625 : W * 0.190;
       c.save();
       c.translate(groupLeft, y0 + h * 0.285);
@@ -857,21 +1007,21 @@ function paintLivery(id, ctx, pbrCtx) {
       c.textAlign = 'left';
       fillHeavyText(c, 'ANA', 0, 0, 2.2);
 
-      // Slanted dual Mohican/Triton blue wing-slash
-      const slashX = 132;
+      // Authentic sleek low-angle slanted dual Mohican/Triton blue wing-slash (dx=+34 over dy=-40)
+      const slashX = 130;
       c.fillStyle = '#00a8ea';
       c.beginPath();
-      c.moveTo(slashX, 20); c.lineTo(slashX + 22, -20);
-      c.lineTo(slashX + 40, -20); c.lineTo(slashX + 18, 20);
+      c.moveTo(slashX, 20); c.lineTo(slashX + 34, -20);
+      c.lineTo(slashX + 52, -20); c.lineTo(slashX + 18, 20);
       c.closePath(); c.fill();
       c.fillStyle = '#0b3286';
       c.beginPath();
-      c.moveTo(slashX + 17, 20); c.lineTo(slashX + 39, -20);
-      c.lineTo(slashX + 54, -20); c.lineTo(slashX + 32, 20);
+      c.moveTo(slashX + 18, 20); c.lineTo(slashX + 52, -20);
+      c.lineTo(slashX + 68, -20); c.lineTo(slashX + 34, 20);
       c.closePath(); c.fill();
 
       // Clean gap + "Inspiration of JAPAN" + TRUE CIRCULAR crimson Hinomaru disc!
-      const inspX = slashX + 82;
+      const inspX = slashX + 90;
       c.fillStyle = '#184499';
       c.font = '600 28px Georgia, "Times New Roman", serif';
       c.fillText('Inspiration of JAPAN', inspX, 2);
@@ -881,13 +1031,8 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fill();
       c.restore();
 
-      // Subtle Star Alliance rosette badge behind Door L1
-      c.save();
-      c.translate(isStbd ? W * 0.875 : W * 0.125, y0 + h * 0.42);
-      c.scale(fuseSx, 1.0);
-      c.fillStyle = '#1e293b';
-      drawStar5(c, 0, 0, 10, 4.5, '#1e293b');
-      c.restore();
+      // Authentic 5-triangle origami Star Alliance emblem behind Door L1!
+      drawStarAllianceLogo(c, isStbd ? W * 0.875 : W * 0.125, y0 + h * 0.42, 12.5, fuseSx);
 
       // Aft fuselage registration JA873A (1:1 undistorted!)
       c.save();
@@ -899,7 +1044,7 @@ function paintLivery(id, ctx, pbrCtx) {
       c.textBaseline = 'middle';
       c.fillText('JA873A', 0, 0);
       c.restore();
-    }, { fuseSx, seed: 10 });
+    }, { fuseSx, b787Windows: true, seed: 10 });
 
     drawTailBoth(ctx, pbrCtx, (c, pc, tx, ty, tw, th, isStbd) => {
       // Deep Triton Blue tail with authentic curved white leading-root fillet, slim cyan trailing wedge & bold white ANA!
@@ -965,16 +1110,16 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fillStyle = '#fafbfd';
       c.fillRect(0, y0, W, h);
 
-      // Ultra-bold heavy black uppercase 'JAPAN AIRLINES' (1:1 aspect via fuseSx + 3.8px stroke weight matching images.jpeg!)
+      // Bold heavy black uppercase 'JAPAN AIRLINES' cleanly framed between Door L1 and Door L2 (zero L2 jetbridge overlap!)
       c.save();
-      const titleX = isStbd ? W * 0.685 : W * 0.315;
-      c.translate(titleX, y0 + h * 0.275);
-      c.scale(fuseSx * 1.10, 1.0);
-      c.fillStyle = '#0d1117';
-      c.font = '900 58px Arial, Helvetica, sans-serif';
+      const titleX = isStbd ? W * 0.742 : W * 0.258;
+      c.translate(titleX, y0 + h * 0.268);
+      c.scale(fuseSx * 0.96, 1.0);
+      c.fillStyle = '#0a0e14';
+      c.font = '900 80px Arial, Helvetica, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      fillHeavyText(c, 'JAPAN AIRLINES', 0, 0, 3.8);
+      fillHeavyText(c, 'JAPAN AIRLINES', 0, 0, 4.2);
       c.restore();
 
       // Tiny oneworld badge behind Door L1 (1:1 circle!)
@@ -1003,9 +1148,9 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fillStyle = '#fafbfd';
       c.fillRect(tx, ty, tw, th);
       const cx = isStbd ? tx + tw * 0.415 : tx + tw * 0.585;
-      const cy = ty + th * 0.55;
-      // Authentic feathered Tsurumaru (R=88, TAIL_SX=0.89 -> true circular crane with generous white margins!)
-      drawJALTsurumaru(c, cx, cy, 88, isStbd, TAIL_SX);
+      const cy = ty + th * 0.54;
+      // Authentic bold crimson feathered Tsurumaru (R=98, TAIL_SX=0.89 -> commanding circular crane matching images.jpeg!)
+      drawJALTsurumaru(c, cx, cy, 98, isStbd, TAIL_SX);
     });
 
     drawEngines(ctx, pbrCtx, (c, pc, ex, ey, ew, eh) => {
@@ -1032,24 +1177,23 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fillStyle = '#fbf9fd';
       c.fillRect(0, y0, W, h);
 
-      // Sweeping 2-tone Vivid Fuchsia-Magenta & Luminous Bright Orchid-Lavender Dome + Crisp White Rear Belly Wedge!
+      // Sweeping 2-tone Vivid Fuchsia-Magenta (aft-shifted crown at W*0.425 giving crisp white air around 'peach'!) & Luminous Orchid-Lavender Dome!
       c.save();
       if (isStbd) { c.translate(W, 0); c.scale(-1, 1); }
 
-      // Primary vivid fuchsia-magenta wave
-      const mg = c.createLinearGradient(W * 0.25, y0, W * 0.85, y0 + h);
+      // Primary vivid fuchsia-magenta wave sweeping smoothly from W*0.425 crown down to W*0.135 forward belly!
+      const mg = c.createLinearGradient(W * 0.20, y0, W * 0.85, y0 + h);
       mg.addColorStop(0.0, '#ee22a0');
       mg.addColorStop(0.55, '#d6148c');
       mg.addColorStop(1.0, '#b81078');
       c.fillStyle = mg;
       c.beginPath();
-      c.moveTo(W * 0.39, y0);
+      c.moveTo(W * 0.425, y0);
       c.lineTo(W * 1.00, y0);
       c.lineTo(W * 1.00, y0 + h * 0.44);
-      // With S2 fixed, v=0.44..1.00 maps cleanly onto the lower tailcone -> bright pure white belly wedge matches photo 1:1!
       c.bezierCurveTo(W * 0.90, y0 + h * 0.56, W * 0.82, y0 + h * 0.82, W * 0.74, y0 + h);
-      c.lineTo(W * 0.19, y0 + h);
-      c.bezierCurveTo(W * 0.27, y0 + h * 0.76, W * 0.33, y0 + h * 0.30, W * 0.39, y0);
+      c.lineTo(W * 0.135, y0 + h);
+      c.bezierCurveTo(W * 0.235, y0 + h * 0.74, W * 0.34, y0 + h * 0.30, W * 0.425, y0);
       c.closePath();
       c.fill();
 
@@ -1070,20 +1214,20 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fill();
       c.restore();
 
-      // Bold 1:1 undistorted forward magenta lowercase 'peach' wordmark + upper-left curved peach comma accent!
+      // Sleek rounded geometric lowercase 'peach' raised cleanly at y=0.222 (ZERO collision with cabin windows at y=0.405!)
       c.save();
-      const tx = isStbd ? W * 0.785 : W * 0.215;
-      c.translate(tx, y0 + h * 0.275);
-      c.scale(fuseSx, 1.0);
-      c.fillStyle = '#df1892';
-      c.font = '800 68px Arial, Helvetica, sans-serif';
+      const tx = isStbd ? W * 0.790 : W * 0.210;
+      c.translate(tx, y0 + h * 0.222);
+      c.scale(fuseSx * 1.18, 0.94);
+      c.fillStyle = '#e01694';
+      c.font = '700 54px "Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      fillHeavyText(c, 'peach', 0, 0, 2.8);
-      // Subtle curved peach accent comma cleanly at upper-left of 'p'
-      c.fillStyle = '#ec4cb6';
+      fillHeavyText(c, 'peach', 0, 0, 2.2);
+      // Curved peach accent leaf cleanly at upper-left of 'p'
+      c.fillStyle = '#f04cb8';
       c.beginPath();
-      c.ellipse(-102, -16, 6.5, 4.5, -0.5, 0, Math.PI * 2);
+      c.ellipse(-82, -13, 5.8, 3.8, -0.45, 0, Math.PI * 2);
       c.fill();
       c.restore();
 
@@ -1161,40 +1305,42 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fillStyle = tg;
       c.fillRect(0, y0, W, h);
 
-      // Warm ivory-cream lower belly + luminous champagne-gold mica cheatline!
+      // Authentic warm champagne-cream belly (#e5dac0) + raised continuous gold cheatline curving cleanly above nose pitots!
       c.save();
       if (isStbd) { c.translate(W, 0); c.scale(-1, 1); }
 
-      c.fillStyle = '#f2ecd9';
+      c.fillStyle = '#e5dac0';
       c.beginPath();
-      c.moveTo(W * 0.03, y0 + h * 0.72);
-      c.bezierCurveTo(W * 0.28, y0 + h * 0.62, W * 0.65, y0 + h * 0.59, W * 0.96, y0 + h * 0.56);
-      c.lineTo(W, y0 + h * 0.56);
+      c.moveTo(0, y0 + h * 0.762);
+      c.bezierCurveTo(W * 0.05, y0 + h * 0.684, W * 0.15, y0 + h * 0.625, W * 0.30, y0 + h * 0.598);
+      c.bezierCurveTo(W * 0.56, y0 + h * 0.578, W * 0.80, y0 + h * 0.562, W, y0 + h * 0.552);
       c.lineTo(W, y0 + h);
       c.lineTo(0, y0 + h);
       c.closePath();
       c.fill();
 
-      // Luminous champagne-gold cheatline (S3 mica enamel metal=0.39 -> gleams warm gold, NEVER black!)
+      // Continuous sweeping champagne-gold cheatline curving cleanly to nose tip above pitot probes (ZERO vertical cutoff!)
       const drawGoldRibbon = (targetCtx, sx, sy) => {
         targetCtx.beginPath();
-        targetCtx.moveTo(W * 0.025 * sx, (y0 + h * 0.672) * sy);
-        targetCtx.bezierCurveTo(W * 0.28 * sx, (y0 + h * 0.578) * sy, W * 0.65 * sx, (y0 + h * 0.552) * sy, W * 0.96 * sx, (y0 + h * 0.522) * sy);
-        targetCtx.lineTo(W * sx, (y0 + h * 0.564) * sy);
-        targetCtx.bezierCurveTo(W * 0.65 * sx, (y0 + h * 0.594) * sy, W * 0.28 * sx, (y0 + h * 0.624) * sy, W * 0.025 * sx, (y0 + h * 0.722) * sy);
+        targetCtx.moveTo(0, (y0 + h * 0.715) * sy);
+        targetCtx.bezierCurveTo(W * 0.05 * sx, (y0 + h * 0.638) * sy, W * 0.15 * sx, (y0 + h * 0.580) * sy, W * 0.30 * sx, (y0 + h * 0.556) * sy);
+        targetCtx.bezierCurveTo(W * 0.56 * sx, (y0 + h * 0.538) * sy, W * 0.80 * sx, (y0 + h * 0.525) * sy, W * sx, (y0 + h * 0.515) * sy);
+        targetCtx.lineTo(W * sx, (y0 + h * 0.556) * sy);
+        targetCtx.bezierCurveTo(W * 0.80 * sx, (y0 + h * 0.568) * sy, W * 0.56 * sx, (y0 + h * 0.584) * sy, W * 0.30 * sx, (y0 + h * 0.604) * sy);
+        targetCtx.bezierCurveTo(W * 0.15 * sx, (y0 + h * 0.630) * sy, W * 0.05 * sx, (y0 + h * 0.688) * sy, 0, (y0 + h * 0.768) * sy);
         targetCtx.closePath();
         targetCtx.fill();
       };
-      const gg = c.createLinearGradient(0, y0 + h * 0.52, 0, y0 + h * 0.74);
-      gg.addColorStop(0.0, '#f2d478');
-      gg.addColorStop(0.5, '#ddb046');
-      gg.addColorStop(1.0, '#be8f2c');
+      const gg = c.createLinearGradient(0, y0 + h * 0.51, 0, y0 + h * 0.77);
+      gg.addColorStop(0.0, '#f4d87c');
+      gg.addColorStop(0.5, '#dfb248');
+      gg.addColorStop(1.0, '#c0912c');
       c.fillStyle = gg;
       drawGoldRibbon(c, 1.0, 1.0);
 
       pc.save();
       if (isStbd) { pc.translate(PW, 0); pc.scale(-1, 1); }
-      pc.fillStyle = 'rgb(100, 66, 0)'; // Authentic mica-gold metallic enamel!
+      pc.fillStyle = 'rgb(84, 62, 0)'; // Warm satin mica-gold enamel
       drawGoldRibbon(pc, 0.5, 0.5);
       pc.restore();
       c.restore();
@@ -1213,14 +1359,8 @@ function paintLivery(id, ctx, pbrCtx) {
       fillHeavyText(c, 'Vietnam Airlines', 0, 0, 0.8);
       c.restore();
 
-      // SkyTeam metallic silver circle emblem behind Door L1 (true circle!)
-      c.save();
-      c.translate(isStbd ? W * 0.875 : W * 0.125, y0 + h * 0.44);
-      c.scale(fuseSx, 1.0);
-      c.strokeStyle = '#d4dee8';
-      c.lineWidth = 3.0;
-      c.beginPath(); c.arc(0, 0, 14, 0, Math.PI * 2); c.stroke();
-      c.restore();
+      // Authentic SkyTeam metallic silver circular swoosh ribbon medallion behind Door L1!
+      drawSkyTeamLogo(c, isStbd ? W * 0.875 : W * 0.125, y0 + h * 0.44, 15, fuseSx);
 
       // Crisp rear white registration VN-A886 cleanly ahead of aft exit door!
       c.save();
@@ -1241,11 +1381,11 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fillStyle = g;
       c.fillRect(tx, ty, tw, th);
 
-      // Raised & properly scaled Golden Lotus so ALL petals + inner heart + golden base sit 100% INSIDE the tail fin!
-      const cx = isStbd ? tx + tw * 0.405 : tx + tw * 0.595;
-      const cy = ty + th * 0.72;
-      drawGoldenLotus(c, cx, cy, 158, TAIL_SX);
-      drawGoldenLotus(pc, cx * 0.5, cy * 0.5, 158 * 0.5, TAIL_SX, 'rgb(100, 66, 0)');
+      // Bold dramatic oversized Golden Lotus filling the tail fin cleanly (matching VN-A886 photo!)
+      const cx = isStbd ? tx + tw * 0.415 : tx + tw * 0.585;
+      const cy = ty + th * 0.70;
+      drawGoldenLotus(c, cx, cy, 206, TAIL_SX);
+      drawGoldenLotus(pc, cx * 0.5, cy * 0.5, 206 * 0.5, TAIL_SX, 'rgb(100, 66, 0)');
 
       const fx = isStbd ? tx + tw * 0.08 : tx + tw * 0.83;
       drawVietnamFlag(c, fx, ty + th * 0.06, 36, 23);
@@ -1290,12 +1430,12 @@ function paintLivery(id, ctx, pbrCtx) {
         c.closePath();
         c.fill();
       };
-      drawSweep(0.415, 0.335, '#ffe619'); // Canary yellow leading band
-      drawSweep(0.438, 0.360, '#ff9e00'); // Warm amber-orange band
-      drawSweep(0.458, 0.382, '#ff5200'); // Deep tangerine band
-      drawSweep(0.475, 0.402, '#e51c16'); // Vibrant VietJet Crimson Red aft hull!
+      drawSweep(0.455, 0.375, '#ffe619'); // Canary yellow leading band straddling overwing exits!
+      drawSweep(0.476, 0.398, '#ff9e00'); // Warm amber-orange band
+      drawSweep(0.494, 0.420, '#ff5200'); // Deep tangerine band
+      drawSweep(0.510, 0.440, '#e51c16'); // Vibrant VietJet Crimson Red aft hull!
 
-      // Bold Canary-Yellow rear-belly diagonal sweep continuing seamlessly down from yellow tail half (100% visible with S2!)
+      // Bold Canary-Yellow rear-belly diagonal sweep continuing seamlessly down from yellow tail half
       c.fillStyle = '#ffde00';
       c.beginPath();
       c.moveTo(W * 1.00, y0 + h * 0.36);
@@ -1306,46 +1446,46 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fill();
       c.restore();
 
-      // Vietnam red flag right under cockpit on white nose (1:1 aspect!)
+      // Prominent Vietnam red flag cleanly positioned high on white nose right under cockpit (matching VJ3.jpeg!)
       c.save();
-      c.translate(isStbd ? W * 0.905 : W * 0.095, y0 + h * 0.50);
+      c.translate(isStbd ? W * 0.918 : W * 0.082, y0 + h * 0.42);
       c.scale(fuseSx, 1.0);
-      drawVietnamFlag(c, -26, -17, 52, 34);
+      drawVietnamFlag(c, -31, -20, 62, 40);
       c.restore();
 
-      // GIANT tall bold italic white 'VietjetAir.com' crossing right over the mid-aft cabin windows (matching VJ3.jpeg!)
+      // GIANT tall bold italic white 'VietjetAir.com' straddling cleanly over mid-aft cabin windows (matching VJ3.jpeg!)
       c.save();
-      const titleX = isStbd ? W * 0.375 : W * 0.625;
-      c.translate(titleX, y0 + h * 0.405);
-      c.scale(fuseSx, 1.0);
+      const titleX = isStbd ? W * 0.365 : W * 0.635;
+      c.translate(titleX, y0 + h * 0.378);
+      c.scale(fuseSx * 1.04, 1.0);
       c.fillStyle = '#ffffff';
-      c.font = 'italic 900 84px Arial, Helvetica, sans-serif';
+      c.font = 'italic 900 92px Arial, Helvetica, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      fillHeavyText(c, 'VietjetAir.com', 0, 0, 3.2);
+      fillHeavyText(c, 'VietjetAir.com', 0, 0, 3.8);
       c.restore();
 
-      // Crisp 'VN-A695' upper aft + 'Enjoy Flying!' lower aft above yellow sweep!
+      // Crisp 'VN-A695' upper aft cleanly clear of 'VietjetAir.com' and dorsal specular highlight!
       c.save();
-      c.translate(isStbd ? W * 0.245 : W * 0.755, y0 + h * 0.245);
+      c.translate(isStbd ? W * 0.210 : W * 0.790, y0 + h * 0.268);
       c.scale(fuseSx, 1.0);
       c.fillStyle = '#ffffff';
-      c.font = '800 26px Arial, sans-serif';
+      c.font = '800 28px Arial, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      fillHeavyText(c, 'VN-A695', 0, 0, 0.9);
+      fillHeavyText(c, 'VN-A695', 0, 0, 1.0);
       c.restore();
 
       c.save();
-      c.translate(isStbd ? W * 0.29 : W * 0.71, y0 + h * 0.65);
+      c.translate(isStbd ? W * 0.295 : W * 0.705, y0 + h * 0.64);
       c.scale(fuseSx, 1.0);
       c.fillStyle = '#ffffff';
-      c.font = 'italic 800 24px Arial, sans-serif';
+      c.font = 'italic 900 30px Arial, sans-serif';
       c.textAlign = 'center';
       c.textBaseline = 'middle';
-      c.fillText('Enjoy Flying!', 0, 0);
+      fillHeavyText(c, 'Enjoy Flying!', 0, 0, 1.1);
       c.restore();
-    }, { narrowbody: true, darkFuselage: false, fuseSx, seed: 50 });
+    }, { narrowbody: true, overwingYellow: true, darkFuselage: false, fuseSx, seed: 50 });
 
     drawTailBoth(ctx, pbrCtx, (c, pc, tx, ty, tw, th, isStbd) => {
       c.fillStyle = '#ffde00';
@@ -1423,49 +1563,31 @@ function paintLivery(id, ctx, pbrCtx) {
       c.fill();
       c.restore();
 
-      // Tall 1:1 UNDISTORTED Gold Serif 'Emirates' + Gold Arabic 'الإمارات' cleanly ABOVE the cabin window line!
+      // Rich Warm Burnished Gold 'Emirates' + Bold Filled Diwani Vector Arabic Calligraphy 'الإمارات' (ZERO khaki green shift, ZERO Door L2 overlap!)
       const goldGrad = c.createLinearGradient(0, y0 + h * 0.08, 0, y0 + h * 0.39);
-      goldGrad.addColorStop(0.0, '#f0d472');
-      goldGrad.addColorStop(0.5, '#d2a234');
-      goldGrad.addColorStop(1.0, '#a67b1c');
-      const titleX = isStbd ? W * 0.715 : W * 0.285;
-      const arabX = isStbd ? titleX - 220 : titleX + 220;
+      goldGrad.addColorStop(0.0, '#e6b332');
+      goldGrad.addColorStop(0.5, '#c48a18');
+      goldGrad.addColorStop(1.0, '#9a680e');
+      const titleX = isStbd ? W * 0.792 : W * 0.208;
+      const arabX = isStbd ? W * 0.682 : W * 0.318;
 
       const drawEmText = (target, scaleMult, fill) => {
         target.save();
-        target.translate(titleX * scaleMult, (y0 + h * 0.255) * scaleMult);
+        target.translate(titleX * scaleMult, (y0 + h * 0.248) * scaleMult);
         target.scale(fuseSx * scaleMult, scaleMult);
         target.fillStyle = fill;
-        target.font = '700 116px Georgia, "Times New Roman", serif';
+        target.font = '700 112px Georgia, "Times New Roman", serif';
         target.textAlign = 'center';
         target.textBaseline = 'middle';
-        fillHeavyText(target, 'Emirates', 0, 0, 1.5);
+        fillHeavyText(target, 'Emirates', 0, 0, 1.8);
         target.restore();
 
-        target.save();
-        target.translate(arabX * scaleMult, (y0 + h * 0.275) * scaleMult);
-        target.scale(fuseSx * scaleMult, scaleMult);
-        target.fillStyle = fill;
-        target.font = '700 60px serif';
-        target.textAlign = 'center';
-        target.textBaseline = 'middle';
-        fillHeavyText(target, 'الإمارات', 0, 0, 1.2);
-        target.restore();
+        // Bold filled Diwani vector Arabic calligraphy 'الإمارات' cleanly clear of Door L2!
+        drawEmiratesArabicVector(target, arabX * scaleMult, (y0 + h * 0.258) * scaleMult, fuseSx * 1.30 * scaleMult, 1.30 * scaleMult, fill);
       };
 
       drawEmText(c, 1.0, goldGrad);
-      drawEmText(pc, 0.5, 'rgb(104, 64, 0)'); // Exact glyph-only mica-gold PBR mask!
-
-      // Crisp black www.emirates.com cleanly below windows & registration A6-EGU!
-      c.save();
-      c.translate(titleX, y0 + h * 0.495);
-      c.scale(fuseSx, 1.0);
-      c.fillStyle = '#1f2937';
-      c.font = '700 22px Arial, sans-serif';
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.fillText('www.emirates.com', 0, 0);
-      c.restore();
+      drawEmText(pc, 0.5, 'rgb(68, 56, 0)'); // Warm satin gold metallic (0.26 -> NEVER shifts green under blue sky!)
 
       c.save();
       c.translate(isStbd ? W * 0.165 : W * 0.835, y0 + h * 0.68);
@@ -1476,7 +1598,7 @@ function paintLivery(id, ctx, pbrCtx) {
       c.textBaseline = 'middle';
       c.fillText('A6-EGU', 0, 0);
       c.restore();
-    }, { fuseSx, seed: 60 });
+    }, { l1Pos: 0.125, fuseSx, seed: 60 });
 
     drawTailBoth(ctx, pbrCtx, (c, pc, tx, ty, tw, th, isStbd) => {
       c.fillStyle = '#fafbfd';
@@ -1609,7 +1731,7 @@ function paintLivery(id, ctx, pbrCtx) {
       c.textBaseline = 'middle';
       fillHeavyText(c, '9V-SCJ', 0, 0, 0.8);
       c.restore();
-    }, { fuseSx, seed: 70 });
+    }, { fuseSx, b787Windows: true, seed: 70 });
 
     drawTailBoth(ctx, pbrCtx, (c, pc, tx, ty, tw, th, isStbd) => {
       // Deep Midnight Royal Blue tail + SLIM GOLD STRIPE ON THE AFT/TRAILING EDGE + FORWARD-FLYING SilverKris bird!
@@ -1722,7 +1844,7 @@ function paintLivery(id, ctx, pbrCtx) {
       c.textBaseline = 'middle';
       c.fillText('BOEING 787-10  DREAMLINER', 0, 0);
       c.restore();
-    }, { darkFuselage: true, doorBorder: 'rgba(255,255,255,0.68)', fuseSx, seed: 80 });
+    }, { darkFuselage: true, doorBorder: 'rgba(255,255,255,0.68)', fuseSx, b787Windows: true, seed: 80 });
 
     drawTailBoth(ctx, pbrCtx, (c, pc, tx, ty, tw, th, isStbd) => {
       const g = c.createLinearGradient(tx, ty, tx, ty + th);

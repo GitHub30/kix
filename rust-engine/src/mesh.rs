@@ -22,6 +22,7 @@ pub const MAT_HIGHWAY: u8 = 13;
 pub const MAT_MAINLAND: u8 = 14;
 pub const MAT_GLASS_TRANS: u8 = 15;
 pub const MAT_AIRCRAFT_LIVERY: u8 = 16;
+pub const MAT_MARKING: u8 = 17;
 
 /// Packed 40-byte GPU vertex.
 #[repr(C)]
