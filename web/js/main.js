@@ -102,6 +102,8 @@ class KixApp {
 
     this.renderer = null;
     this.mobile = null;
+    this.flight = null;
+    this.playerPlane = null;
 
     this._registerServiceWorker();
     this._startAsyncBootstrap();
@@ -151,6 +153,22 @@ class KixApp {
     }
     if (this.hourOfDay !== 11.2) this._updateTimeDisplay();
 
+    const btnPilot = document.getElementById('btn-pilot-mode');
+    this.btnPilot = btnPilot;
+    if (btnPilot) {
+      btnPilot.addEventListener('click', () => this.togglePilotMode());
+    }
+
+    const bindClick = (id, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', fn);
+    };
+    bindClick('btn-fh-rwy', () => this.flight?.spawnRunway06R());
+    bindClick('btn-fh-air', () => this.flight?.spawnAirborne());
+    bindClick('btn-fh-gear', () => this.flight?.toggleGear());
+    bindClick('btn-fh-cam', () => this.flight?.cycleCamera());
+    bindClick('btn-fh-exit', () => this.exitPilotMode());
+
     const btnFs = document.getElementById('btn-fullscreen');
     if (btnFs) {
       btnFs.addEventListener('click', () => {
@@ -176,7 +194,40 @@ class KixApp {
     this.elPerf = document.getElementById('hud-perf');
   }
 
+  async _ensureFlight() {
+    if (!this.flight) {
+      const { FlightController } = await import('./flight.js');
+      this.flight = new FlightController();
+    }
+    return this.flight;
+  }
+
+  async togglePilotMode(airlineIdx = null, airborne = false) {
+    if (this.flight?.active) {
+      this.exitPilotMode();
+      return;
+    }
+    const fl = await this._ensureFlight();
+    fl.enter(airlineIdx, airborne);
+    if (this.btnPilot) {
+      this.btnPilot.setAttribute('aria-pressed', 'true');
+      this.btnPilot.textContent = '✈ 降機';
+    }
+  }
+
+  exitPilotMode() {
+    if (!this.flight?.active) return;
+    this.flight.exit();
+    this.playerPlane = null;
+    this.cam.roll = 0;
+    if (this.btnPilot) {
+      this.btnPilot.setAttribute('aria-pressed', 'false');
+      this.btnPilot.textContent = '✈ 操縦';
+    }
+  }
+
   selectPreset(idx, instant = false) {
+    if (this.flight?.active) this.exitPilotMode();
     const p = PRESETS[idx];
     if (!p) return;
     this.activePreset = idx;
@@ -185,7 +236,7 @@ class KixApp {
       b.setAttribute('aria-pressed', String(i === idx));
     });
     if (instant || this.captureMode) {
-      this.cam = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, fovDeg: p.fovDeg };
+      this.cam = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: 0, fovDeg: p.fovDeg };
       this.camTarget = null;
       this.camLerp = 1.0;
     } else {
@@ -219,9 +270,18 @@ class KixApp {
 
   _bindInputs() {
     window.addEventListener('keydown', (e) => {
-      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
       this.keys.add(e.code);
-      if (e.code >= 'Digit1' && e.code <= 'Digit8') {
+      if (e.code === 'KeyV') {
+        this.togglePilotMode();
+      } else if (this.flight?.active) {
+        if (e.code === 'KeyG') this.flight.toggleGear();
+        else if (e.code === 'KeyC') this.flight.cycleCamera();
+        else if (e.code === 'KeyR') this.flight.spawnRunway06R();
+        else if (e.code === 'KeyT') this.flight.spawnAirborne();
+        else if (e.code === 'Escape') this.exitPilotMode();
+        if (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'Space') e.preventDefault();
+      } else if (e.code >= 'Digit1' && e.code <= 'Digit8') {
         this.selectPreset(parseInt(e.code.slice(5), 10) - 1);
       } else if (e.code === 'KeyF') {
         if (document.fullscreenElement) document.exitFullscreen?.();
@@ -243,13 +303,22 @@ class KixApp {
       const dx = e.clientX - this.lastMouse.x;
       const dy = e.clientY - this.lastMouse.y;
       this.lastMouse = { x: e.clientX, y: e.clientY };
-      this.cam.yaw += dx * 0.0038;
-      this.cam.pitch = Math.max(-1.52, Math.min(1.52, this.cam.pitch - dy * 0.0038));
+      if (this.flight?.active) {
+        this.flight.addOrbitDelta(dx, dy);
+      } else {
+        this.cam.yaw += dx * 0.0038;
+        this.cam.pitch = Math.max(-1.52, Math.min(1.52, this.cam.pitch - dy * 0.0038));
+      }
     });
     window.addEventListener('mouseup', () => { this.dragging = false; });
 
     this.canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (this.flight?.active) {
+        const delta = e.deltaY < 0 ? 0.08 : -0.08;
+        this.flight.throttle = Math.max(0, Math.min(1, this.flight.throttle + delta));
+        return;
+      }
       this.camTarget = null;
       const scale = e.deltaY < 0 ? 1.18 : 0.85;
       this.moveSpeed = Math.max(2.0, Math.min(1800.0, this.moveSpeed * scale));
@@ -335,7 +404,7 @@ class KixApp {
         camZ: this.cam.z,
       });
     });
-    this.renderer.render(this.cam, this.simTime, this.hourOfDay);
+    this.renderer.render(this.cam, this.simTime, this.hourOfDay, this.playerPlane);
     this._updateHudNow();
     await this.renderer.device.queue.onSubmittedWorkDone();
     await new Promise((r) => requestAnimationFrame(r));
@@ -359,11 +428,11 @@ class KixApp {
       if (!adapter) {
         throw new Error('WebGPU GPUアダプターを取得できませんでした。');
       }
-      this._setProgress(18, 'WebGPU パイプライン・シェーダーを初期化中...');
+      this._setProgress(18, 'WebGPU パイプライン・2K航空機塗装アトラスを初期化中...');
       const { WebGPURenderer } = await import('./renderer.js');
       if (!this.captureMode) await yieldTask();
       this.renderer = new WebGPURenderer(this.canvas);
-      await this.renderer.init(adapter);
+      await this.renderer.init(adapter, !this.captureMode);
 
       this._setProgress(42, 'Rust/WebAssembly で1mm精度の関西国際空港を生成中...');
       this.worker = new Worker('./js/worker.js', { type: 'module' });
@@ -403,13 +472,16 @@ class KixApp {
       const worldData = await wasmReady;
 
       this._setProgress(86, 'GPUバッファへアップロード中 (1mm精度ジオメトリ)...');
+      if (!this.captureMode) await yieldTask();
       this.totalTris = worldData.totalTris;
       this.wasmBuildMs = worldData.buildMs;
       this.renderer.uploadWorldMeshes(worldData.staticLayers, worldData.dynModels);
+      if (!this.captureMode) await yieldTask();
       this.renderer.uploadInstances(worldData.sim.instBuf, worldData.sim.drawInfosBuf);
       this.latDeg = worldData.sim.lat;
       this.lonDeg = worldData.sim.lon;
 
+      if (!this.captureMode) await yieldTask();
       this._handleResize();
       this._setProgress(100, '準備完了');
 
@@ -419,8 +491,22 @@ class KixApp {
         else setTimeout(() => { this.loadingEl.hidden = true; }, 320);
       }
 
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('pilot') === '1') {
+        const aIdx = parseInt(qs.get('airline') ?? '0', 10) || 0;
+        const airborne = qs.get('airborne') === '1';
+        await this.togglePilotMode(aIdx, airborne);
+        if (qs.has('flightcam') && this.flight) {
+          this.flight.camMode = parseInt(qs.get('flightcam'), 10) || 0;
+        }
+      }
+
       if (this.captureMode) {
-        // Fast on-demand exact GPU-synchronized rendering for automated photography verification!
+        if (this.flight?.active) {
+          const out = this.flight.step(0.016, this.keys, null);
+          this.cam = out.cam;
+          this.playerPlane = out.plane;
+        }
         await this._syncStepAndRender();
         window.__KIX_READY__ = {
           totalTris: this.totalTris,
@@ -430,13 +516,66 @@ class KixApp {
           drawCalls: this.renderer.drawCallCount,
           isSoftware: this.renderer.isSoftware,
           renderShot: async (presetIdx, hour, customCam = null) => {
+            this.exitPilotMode();
             this.setHour(hour);
             if (customCam) {
-              this.cam = { ...customCam, fovDeg: customCam.fovDeg || 46 };
+              this.cam = { ...customCam, roll: customCam.roll || 0, fovDeg: customCam.fovDeg || 46 };
               this.camTarget = null;
             } else {
               this.selectPreset(presetIdx, true);
             }
+            await this._syncStepAndRender();
+          },
+          renderLiveryShot: async (airlineId, side = 'stbd', hour = 11.2, yawOffset = 0.0) => {
+            // Places any of the 10 airlines cleanly in sunlit open space on Runway 06R for exact photo comparison!
+            const fl = await this._ensureFlight();
+            fl.airlineIdx = airlineId;
+            fl.spawnRunway06R();
+            const s = fl.spec;
+            // Orient broadside to bright midday Osaka Bay sun so port/starboard faces are evenly illuminated!
+            const planeYaw = side === 'port' ? Math.atan2(AXIS_UX, AXIS_UZ) + Math.PI + yawOffset : Math.atan2(AXIS_UX, AXIS_UZ) + yawOffset;
+            fl.yaw = planeYaw;
+            this.playerPlane = {
+              modelId: s.modelId,
+              liveryId: s.id,
+              x: fl.x,
+              y: fl.y,
+              z: fl.z,
+              yaw: fl.yaw,
+              pitch: 0,
+              roll: 0,
+              throttle: 0.15,
+              gearRetract: 0.0,
+              hideMesh: false,
+            };
+            const fwdX = Math.sin(planeYaw), fwdZ = Math.cos(planeYaw);
+            const portX = Math.cos(planeYaw), portZ = -Math.sin(planeYaw);
+            const sideSign = side === 'port' ? 1.0 : -1.0;
+            const distSide = s.length * 1.06;
+            const distFwd = s.length * 0.14;
+            const eye = [
+              fl.x + portX * (sideSign * distSide) + fwdX * distFwd,
+              fl.y + s.gearH + 4.4,
+              fl.z + portZ * (sideSign * distSide) + fwdZ * distFwd,
+            ];
+            const tgt = [fl.x + fwdX * (s.length * 0.01), fl.y + s.gearH + 4.0, fl.z + fwdZ * (s.length * 0.01)];
+            const ang = lookAtAngles(eye, tgt);
+            this.setHour(hour);
+            this.cam = { x: eye[0], y: eye[1], z: eye[2], yaw: ang.yaw, pitch: ang.pitch, roll: 0, fovDeg: 38 };
+            await this._syncStepAndRender();
+          },
+          renderFlightShot: async (airlineId, airborne = true, camMode = 0, hour = 11.2, throttle = 0.82) => {
+            const fl = await this._ensureFlight();
+            fl.enter(airlineId, airborne);
+            fl.camMode = camMode;
+            fl.throttle = throttle;
+            if (!airborne) {
+              fl.speed = 68.0; // Rolling fast down Runway 06R with full thrust!
+            }
+            const out = fl.step(0.016, new Set(), null);
+            this.setHour(hour);
+            this.cam = out.cam;
+            this.playerPlane = out.plane;
             await this._syncStepAndRender();
           },
           uvyToWorld,
@@ -459,6 +598,15 @@ class KixApp {
   }
 
   _updateCamera(dt) {
+    if (this.flight?.active) {
+      const out = this.flight.step(dt, this.keys, this.mobile);
+      this.cam = out.cam;
+      this.playerPlane = out.plane;
+      return;
+    }
+    this.playerPlane = null;
+    this.cam.roll = 0;
+
     if (this.camTarget) {
       this.camLerp = Math.min(1.0, this.camLerp + dt * 1.45);
       const t = this.camLerp * this.camLerp * (3 - 2 * this.camLerp);
@@ -536,7 +684,7 @@ class KixApp {
     if (this.gpuInFlight < maxInFlight && (now - this.lastSubmitTime) >= minIntervalMs) {
       this.gpuInFlight++;
       this.lastSubmitTime = now;
-      this.renderer.render(this.cam, this.simTime, this.hourOfDay);
+      this.renderer.render(this.cam, this.simTime, this.hourOfDay, this.playerPlane);
       this.frameCount++;
       this.renderer.device?.queue?.onSubmittedWorkDone?.().then(() => {
         this.gpuInFlight = Math.max(0, this.gpuInFlight - 1);

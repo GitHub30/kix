@@ -762,10 +762,10 @@ fn build_boarding_bridges(opaque: &mut MeshBuilder, glass: &mut MeshBuilder, g_y
     // Main Building Heavy Widebody Gates (cleanly aligned to L1/L2 doors aft of cockpit!)
     let mb_occupied: &[f64] = &[-42.0, 46.0, 134.0, 210.0];
     for &up_ac in mb_occupied {
-        // Primary L1 door PBB (starts port-side at u-10.5, docks cleanly to fuselage port L1 aft of nose at u-3.0, v=-115.5!)
-        bridges.push((up_ac - 10.5, -64.0, up_ac - 3.0, -115.5));
+        // Primary L1 door PBB (approaches cleanly from port side u-16.5, docks to Port L1 aft of nose at u-3.1, v=-118.5!)
+        bridges.push((up_ac - 16.5, -64.0, up_ac - 3.1, -118.5));
         // Secondary L2 door PBB
-        bridges.push((up_ac - 17.5, -64.0, up_ac - 3.0, -125.0));
+        bridges.push((up_ac - 23.5, -64.0, up_ac - 3.1, -129.0));
     }
     // Extra Main Building unoccupied gates in retracted park stance
     for &u_idle in &[2.0, 90.0, 172.0] {

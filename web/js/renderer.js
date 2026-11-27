@@ -1,7 +1,9 @@
 // Pure WebGPU AAA Photorealistic Renderer (Zero external libraries!).
 // Features: Reversed-Z 32-bit Depth, 2-Cascade 2048x2048 PCF Shadow Maps, 4x MSAA HDR (rgba16float),
-// Physical Osaka Bay Ocean, Atmospheric Sky + Volumetric-style Clouds, GPU-Instanced Aircraft/Humans,
-// Dual-Kawase HDR Bloom, and ACES Filmic Tonemapping.
+// 2048x1024x10 PBR Aircraft Livery Atlas, Physical Osaka Bay Ocean, Atmospheric Sky + Clouds,
+// GPU-Instanced Aircraft/Humans, Zero-Latency GTA6 Player Aircraft Injection, Dual-Kawase Bloom, ACES Tonemapping.
+
+import { createAircraftLiveryTextures } from './livery.js';
 
 const VERTEX_STRIDE = 40; // pos(12) + norm(12) + uv(8) + color(4) + mat_data(4)
 const FRAME_UNIFORM_BYTES = 352;
@@ -58,7 +60,6 @@ function mat4Invert(m) {
 }
 
 /// Infinite Reversed-Z Perspective Matrix (WebGPU [0..1] depth: near -> 1.0, inf -> 0.0)
-/// Eliminates Z-fighting from 15cm close-ups to 25km Osaka Bay mountains!
 function mat4PerspectiveRevZ(fovRad, aspect, near) {
   const f = 1.0 / Math.tan(fovRad * 0.5);
   const out = new Float32Array(16);
@@ -70,16 +71,21 @@ function mat4PerspectiveRevZ(fovRad, aspect, near) {
   return out;
 }
 
-/// Camera-Relative (RTC) View Rotation Matrix (eye is at origin (0,0,0)!)
-function mat4ViewRotation(yaw, pitch) {
+/// Camera-Relative (RTC) View Rotation Matrix supporting smooth GTA6 camera bank roll!
+function mat4ViewRotation(yaw, pitch, roll = 0) {
   const cy = Math.cos(yaw), sy = Math.sin(yaw);
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
-  // Forward direction in right-handed Y-up:
   const fx = sy * cp, fy = sp, fz = -cy * cp;
-  // Right = normalize(cross(F, (0,1,0)))
-  const rx = cy, ry = 0, rz = sy;
-  // Up = cross(R, F)
-  const ux = -sy * sp, uy = cp, uz = cy * sp;
+  const rx0 = cy, ry0 = 0, rz0 = sy;
+  const ux0 = -sy * sp, uy0 = cp, uz0 = cy * sp;
+
+  const cr = Math.cos(roll), sr = Math.sin(roll);
+  const rx = rx0 * cr + ux0 * sr;
+  const ry = ry0 * cr + uy0 * sr;
+  const rz = rz0 * cr + uz0 * sr;
+  const ux = -rx0 * sr + ux0 * cr;
+  const uy = -ry0 * sr + uy0 * cr;
+  const uz = -rz0 * sr + uz0 * cr;
 
   const out = new Float32Array(16);
   out[0] = rx;  out[4] = ry;  out[8]  = rz;
@@ -87,6 +93,35 @@ function mat4ViewRotation(yaw, pitch) {
   out[2] = -fx; out[6] = -fy; out[10] = -fz;
   out[15] = 1.0;
   return out;
+}
+
+/// Pack an 80-byte GPU InstanceData matching Rust math::make_instance_mat 1:1 (exact f64 RTC subtraction!)
+function packPlayerInstanceData(plane, cam, timeSec, outF32) {
+  const sy = Math.sin(plane.yaw), cy = Math.cos(plane.yaw);
+  const sp = Math.sin(plane.pitch), cp = Math.cos(plane.pitch);
+  const sr = Math.sin(plane.roll), cr = Math.cos(plane.roll);
+
+  const r00 = cy * cr + sy * sp * sr;
+  const r01 = -cy * sr + sy * sp * cr;
+  const r02 = sy * cp;
+  const r10 = cp * sr;
+  const r11 = cp * cr;
+  const r12 = -sp;
+  const r20 = -sy * cr + cy * sp * sr;
+  const r21 = sy * sr + cy * sp * cr;
+  const r22 = cy * cp;
+
+  outF32[0] = r00; outF32[1] = r10; outF32[2] = r20; outF32[3] = 0;
+  outF32[4] = r01; outF32[5] = r11; outF32[6] = r21; outF32[7] = 0;
+  outF32[8] = r02; outF32[9] = r12; outF32[10] = r22; outF32[11] = 0;
+  outF32[12] = plane.x - cam.x;
+  outF32[13] = plane.y - cam.y;
+  outF32[14] = plane.z - cam.z;
+  outF32[15] = 1;
+  outF32[16] = timeSec;
+  outF32[17] = plane.throttle;
+  outF32[18] = plane.liveryId;
+  outF32[19] = plane.gearRetract;
 }
 
 /// Orthographic Shadow Matrix in Camera-Relative Space (WebGPU Z in [0..1], near=0, far=1)
@@ -148,24 +183,24 @@ export function computeAtmosphere(hourOfDay) {
   const night = Math.max(0, Math.min(1, 1.0 - (sy + 0.08) / 0.22));
   const golden = Math.max(0, Math.min(1, 1.0 - Math.abs(sy - 0.12) / 0.22)) * (1.0 - night);
 
-  // Physically balanced HDR solar irradiance (blazing amber-gold sunset + crisp daytime sunlight!)
+  // Physically balanced HDR solar irradiance (rich golden-coral sunset without sky clipping!)
   const dayPower = Math.max(0.0, Math.min(1.0, (sy + 0.02) / 0.28));
-  const sunR = (5.4 * (1 - golden) + 9.8 * golden) * dayPower + 0.015 * night;
-  const sunG = (5.1 * (1 - golden) + 3.4 * golden) * dayPower + 0.032 * night;
-  const sunB = (4.6 * (1 - golden) + 0.78 * golden) * dayPower + 0.085 * night;
+  const sunR = (5.4 * (1 - golden) + 6.4 * golden) * dayPower + 0.015 * night;
+  const sunG = (5.1 * (1 - golden) + 2.6 * golden) * dayPower + 0.032 * night;
+  const sunB = (4.6 * (1 - golden) + 0.68 * golden) * dayPower + 0.085 * night;
 
   // Authentic Osaka Bay sky: crisp cobalt day, fiery gold -> coral -> twilight-indigo sunset, deep midnight indigo night!
-  const zenR = (0.08 * (1 - golden) + 0.028 * golden) * (1 - night) + 0.0014 * night;
-  const zenG = (0.26 * (1 - golden) + 0.056 * golden) * (1 - night) + 0.0036 * night;
-  const zenB = (0.72 * (1 - golden) + 0.265 * golden) * (1 - night) + 0.0155 * night;
+  const zenR = (0.08 * (1 - golden) + 0.026 * golden) * (1 - night) + 0.0014 * night;
+  const zenG = (0.26 * (1 - golden) + 0.052 * golden) * (1 - night) + 0.0036 * night;
+  const zenB = (0.72 * (1 - golden) + 0.255 * golden) * (1 - night) + 0.0155 * night;
 
-  const horR = (0.44 * (1 - golden) + 1.38 * golden) * (1 - night) + 0.0050 * night;
-  const horG = (0.64 * (1 - golden) + 0.44 * golden) * (1 - night) + 0.0092 * night;
-  const horB = (0.86 * (1 - golden) + 0.16 * golden) * (1 - night) + 0.0255 * night;
+  const horR = (0.44 * (1 - golden) + 1.05 * golden) * (1 - night) + 0.0050 * night;
+  const horG = (0.64 * (1 - golden) + 0.36 * golden) * (1 - night) + 0.0092 * night;
+  const horB = (0.86 * (1 - golden) + 0.14 * golden) * (1 - night) + 0.0255 * night;
 
   // Crisp clear-day & dramatic sunset visibility
   const fogDensity = 0.000018 + golden * 0.000006 + night * 0.000006;
-  const exposure = 0.88 + golden * 0.10 + night * 0.48;
+  const exposure = 0.88 + golden * 0.04 + night * 0.48;
 
   return {
     sunDir,
@@ -193,7 +228,7 @@ export class WebGPURenderer {
     this.instanceCapacityBytes = 65536;
   }
 
-  async init(preAdapter = null) {
+  async init(preAdapter = null, yieldMainThread = true) {
     if (!navigator.gpu) {
       throw new Error('お使いのブラウザはWebGPUに対応していません。最新のChrome/Edge/Safariをご使用ください。');
     }
@@ -293,6 +328,11 @@ export class WebGPURenderer {
       );
     }
 
+    // Ultra-HD 2048x1024x10 Aircraft PBR Livery Texture Array (10 Real KIX Airlines + Mipmaps + 16x Anisotropy!)
+    this.livery = await createAircraftLiveryTextures(this.device, yieldMainThread);
+    this.aiInstanceCount = 0;
+    this.playerInstF32 = new Float32Array(20);
+
     // Bind Group Layouts
     this.bglFrameOnly = this.device.createBindGroupLayout({
       entries: [{ binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } }],
@@ -302,6 +342,9 @@ export class WebGPURenderer {
         { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: 'uniform' } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d-array' } },
         { binding: 2, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+        { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+        { binding: 4, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array' } },
+        { binding: 5, visibility: GPUShaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       ],
     });
     this.bglDraw = this.device.createBindGroupLayout({
@@ -335,6 +378,9 @@ export class WebGPURenderer {
         { binding: 0, resource: { buffer: this.frameUniformBuf } },
         { binding: 1, resource: this.shadowArrayView },
         { binding: 2, resource: this.shadowSampler },
+        { binding: 3, resource: this.livery.colorView },
+        { binding: 4, resource: this.livery.pbrView },
+        { binding: 5, resource: this.livery.sampler },
       ],
     });
     this._rebuildInstanceBindGroups();
@@ -351,89 +397,96 @@ export class WebGPURenderer {
       ],
     };
 
-    // 1. Shadow Pipeline
-    this.pipeShadow = this.device.createRenderPipeline({
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly, this.bglShadowDraw] }),
-      vertex: { module: modShadow, entryPoint: 'vs_shadow', buffers: [pbrVertexLayout] },
-      primitive: { topology: 'triangle-list', cullMode: 'back' },
-      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.0 },
-    });
-
-    // 2. Main PBR Opaque Pipeline (4x MSAA HDR, Reversed-Z)
+    // Compile all 8 WebGPU Render Pipelines asynchronously in parallel (0ms main-thread TBT on Mobile!)
     const pbrLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFramePbr, this.bglDraw] });
-    this.pipePbrOpaque = this.device.createRenderPipeline({
-      layout: pbrLayout,
-      vertex: { module: modPbr, entryPoint: 'vs_pbr', buffers: [pbrVertexLayout] },
-      fragment: { module: modPbr, entryPoint: 'fs_pbr', targets: [{ format: 'rgba16float' }] },
-      primitive: { topology: 'triangle-list', cullMode: 'back' },
-      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
-      multisample: { count: this.msaaCount },
-    });
-
-    // 3. PBR Double-Sided Transparent Glass Pipeline (for T1 Curtain Wall, Canyon Glass, Control Cab!)
-    this.pipePbrGlass = this.device.createRenderPipeline({
-      layout: pbrLayout,
-      vertex: { module: modPbr, entryPoint: 'vs_pbr', buffers: [pbrVertexLayout] },
-      fragment: {
-        module: modPbr,
-        entryPoint: 'fs_pbr',
-        targets: [{
-          format: 'rgba16float',
-          blend: {
-            color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-            alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
-          },
-        }],
-      },
-      primitive: { topology: 'triangle-list', cullMode: 'none' },
-      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'greater' },
-      multisample: { count: this.msaaCount },
-    });
-
-    // 4. Physical Osaka Bay Ocean Pipeline
-    this.pipeOcean = this.device.createRenderPipeline({
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly] }),
-      vertex: {
-        module: modOcean,
-        entryPoint: 'vs_ocean',
-        buffers: [{ arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] }],
-      },
-      fragment: { module: modOcean, entryPoint: 'fs_ocean', targets: [{ format: 'rgba16float' }] },
-      primitive: { topology: 'triangle-list', cullMode: 'none' },
-      depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
-      multisample: { count: this.msaaCount },
-    });
-
-    // 5. Fullscreen Atmospheric Sky Pipeline (Early-Z at z=0.0!)
-    this.pipeSky = this.device.createRenderPipeline({
-      layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly] }),
-      vertex: { module: modSky, entryPoint: 'vs_sky' },
-      fragment: { module: modSky, entryPoint: 'fs_sky', targets: [{ format: 'rgba16float' }] },
-      primitive: { topology: 'triangle-list', cullMode: 'none' },
-      depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'equal' },
-      multisample: { count: this.msaaCount },
-    });
-
-    // 6. Post-Processing Pipelines (Bloom Extract, Kawase Blur, ACES Filmic Composite)
     const postLayout = this.device.createPipelineLayout({ bindGroupLayouts: [this.bglPost] });
-    this.pipeBloomExtract = this.device.createRenderPipeline({
-      layout: postLayout,
-      vertex: { module: modPost, entryPoint: 'vs_post' },
-      fragment: { module: modPost, entryPoint: 'fs_bloom_extract', targets: [{ format: 'rgba16float' }] },
-      primitive: { topology: 'triangle-list' },
-    });
-    this.pipeBloomBlur = this.device.createRenderPipeline({
-      layout: postLayout,
-      vertex: { module: modPost, entryPoint: 'vs_post' },
-      fragment: { module: modPost, entryPoint: 'fs_bloom_blur', targets: [{ format: 'rgba16float' }] },
-      primitive: { topology: 'triangle-list' },
-    });
-    this.pipeComposite = this.device.createRenderPipeline({
-      layout: postLayout,
-      vertex: { module: modPost, entryPoint: 'vs_post' },
-      fragment: { module: modPost, entryPoint: 'fs_composite', targets: [{ format: this.format }] },
-      primitive: { topology: 'triangle-list' },
-    });
+    [
+      this.pipeShadow,
+      this.pipePbrOpaque,
+      this.pipePbrGlass,
+      this.pipeOcean,
+      this.pipeSky,
+      this.pipeBloomExtract,
+      this.pipeBloomBlur,
+      this.pipeComposite,
+    ] = await Promise.all([
+      // 1. Shadow Pipeline
+      this.device.createRenderPipelineAsync({
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly, this.bglShadowDraw] }),
+        vertex: { module: modShadow, entryPoint: 'vs_shadow', buffers: [pbrVertexLayout] },
+        primitive: { topology: 'triangle-list', cullMode: 'back' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2.0 },
+      }),
+      // 2. Main PBR Opaque Pipeline (4x MSAA HDR, Reversed-Z)
+      this.device.createRenderPipelineAsync({
+        layout: pbrLayout,
+        vertex: { module: modPbr, entryPoint: 'vs_pbr', buffers: [pbrVertexLayout] },
+        fragment: { module: modPbr, entryPoint: 'fs_pbr', targets: [{ format: 'rgba16float' }] },
+        primitive: { topology: 'triangle-list', cullMode: 'back' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
+        multisample: { count: this.msaaCount },
+      }),
+      // 3. PBR Double-Sided Transparent Glass Pipeline (for T1 Curtain Wall, Canyon Glass, Control Cab!)
+      this.device.createRenderPipelineAsync({
+        layout: pbrLayout,
+        vertex: { module: modPbr, entryPoint: 'vs_pbr', buffers: [pbrVertexLayout] },
+        fragment: {
+          module: modPbr,
+          entryPoint: 'fs_pbr',
+          targets: [{
+            format: 'rgba16float',
+            blend: {
+              color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+              alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+            },
+          }],
+        },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'greater' },
+        multisample: { count: this.msaaCount },
+      }),
+      // 4. Physical Osaka Bay Ocean Pipeline
+      this.device.createRenderPipelineAsync({
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly] }),
+        vertex: {
+          module: modOcean,
+          entryPoint: 'vs_ocean',
+          buffers: [{ arrayStride: 8, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x2' }] }],
+        },
+        fragment: { module: modOcean, entryPoint: 'fs_ocean', targets: [{ format: 'rgba16float' }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: true, depthCompare: 'greater' },
+        multisample: { count: this.msaaCount },
+      }),
+      // 5. Fullscreen Atmospheric Sky Pipeline (Early-Z at z=0.0!)
+      this.device.createRenderPipelineAsync({
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.bglFrameOnly] }),
+        vertex: { module: modSky, entryPoint: 'vs_sky' },
+        fragment: { module: modSky, entryPoint: 'fs_sky', targets: [{ format: 'rgba16float' }] },
+        primitive: { topology: 'triangle-list', cullMode: 'none' },
+        depthStencil: { format: 'depth32float', depthWriteEnabled: false, depthCompare: 'equal' },
+        multisample: { count: this.msaaCount },
+      }),
+      // 6. Post-Processing Pipelines (Bloom Extract, Kawase Blur, ACES Filmic Composite)
+      this.device.createRenderPipelineAsync({
+        layout: postLayout,
+        vertex: { module: modPost, entryPoint: 'vs_post' },
+        fragment: { module: modPost, entryPoint: 'fs_bloom_extract', targets: [{ format: 'rgba16float' }] },
+        primitive: { topology: 'triangle-list' },
+      }),
+      this.device.createRenderPipelineAsync({
+        layout: postLayout,
+        vertex: { module: modPost, entryPoint: 'vs_post' },
+        fragment: { module: modPost, entryPoint: 'fs_bloom_blur', targets: [{ format: 'rgba16float' }] },
+        primitive: { topology: 'triangle-list' },
+      }),
+      this.device.createRenderPipelineAsync({
+        layout: postLayout,
+        vertex: { module: modPost, entryPoint: 'vs_post' },
+        fragment: { module: modPost, entryPoint: 'fs_composite', targets: [{ format: this.format }] },
+        primitive: { topology: 'triangle-list' },
+      }),
+    ]);
 
     this._buildOceanMesh();
     this.resize(this.canvas.width || 1280, this.canvas.height || 720);
@@ -521,8 +574,10 @@ export class WebGPURenderer {
   }
 
   uploadInstances(instBuf, drawInfosBuf) {
-    if (instBuf.byteLength > this.instanceCapacityBytes) {
-      this.instanceCapacityBytes = Math.max(instBuf.byteLength * 2, 65536);
+    // Always reserve +80 bytes at end of GPU storage buffer for zero-latency GTA6 player aircraft!
+    const neededBytes = instBuf.byteLength + 160;
+    if (neededBytes > this.instanceCapacityBytes) {
+      this.instanceCapacityBytes = Math.max(neededBytes * 2, 65536);
       this.instanceBuf.destroy();
       this.instanceBuf = this.device.createBuffer({
         size: this.instanceCapacityBytes,
@@ -533,6 +588,7 @@ export class WebGPURenderer {
     if (instBuf.byteLength > 0) {
       this.device.queue.writeBuffer(this.instanceBuf, 0, instBuf);
     }
+    this.aiInstanceCount = Math.floor(instBuf.byteLength / 80);
     const u32 = new Uint32Array(drawInfosBuf);
     this.drawInfos = [];
     for (let i = 0; i < u32.length; i += 2) {
@@ -608,17 +664,26 @@ export class WebGPURenderer {
     this.bgComposite = mkPostBg(this.hdrResolveView, this.bloomViewA);
   }
 
-  render(cam, timeSec, hourOfDay) {
+  render(cam, timeSec, hourOfDay, playerPlane = null) {
     if (!this.ready || this.staticLayers.length === 0) return;
 
     const atmo = computeAtmosphere(hourOfDay);
     const aspect = this.width / this.height;
     const fov = (cam.fovDeg || 52) * Math.PI / 180;
-    const near = Math.max(0.22, Math.min(2.5, 0.22 + Math.max(0, cam.y - 8.0) * 0.012));
+    const near = playerPlane ? 0.35 : Math.max(0.22, Math.min(2.5, 0.22 + Math.max(0, cam.y - 8.0) * 0.012));
     const proj = mat4PerspectiveRevZ(fov, aspect, near);
-    const view = mat4ViewRotation(cam.yaw, cam.pitch);
+    const view = mat4ViewRotation(cam.yaw, cam.pitch, cam.roll || 0);
     const vp = mat4Mul(proj, view);
     const invVp = mat4Invert(vp);
+
+    // Zero-latency direct GPU upload of player's piloted aircraft in exact f64 RTC coordinates!
+    let playerMod = null;
+    const playerSlotIdx = this.aiInstanceCount;
+    if (playerPlane && !playerPlane.hideMesh && this.dynModels[playerPlane.modelId]) {
+      packPlayerInstanceData(playerPlane, cam, timeSec, this.playerInstF32);
+      this.device.queue.writeBuffer(this.instanceBuf, playerSlotIdx * 80, this.playerInstF32);
+      playerMod = this.dynModels[playerPlane.modelId];
+    }
 
     // Camera forward vector for shadow frustum centering
     const fwdX = Math.sin(cam.yaw) * Math.cos(cam.pitch);
@@ -669,7 +734,6 @@ export class WebGPURenderer {
         });
         sp.setPipeline(this.pipeShadow);
         sp.setBindGroup(0, this.bgFrameOnly);
-        // Static world shadow casters
         const st0 = this.staticLayers[0];
         if (st0.indexCount > 0) {
           sp.setBindGroup(1, this.bgShadowDraws[c * 2]);
@@ -678,7 +742,6 @@ export class WebGPURenderer {
           sp.drawIndexed(st0.indexCount);
           calls++;
         }
-        // Dynamic instanced shadow casters (aircraft, humans, trains, GSE!)
         sp.setBindGroup(1, this.bgShadowDraws[c * 2 + 1]);
         for (let m = 0; m < this.dynModels.length; m++) {
           const info = this.drawInfos[m];
@@ -689,6 +752,12 @@ export class WebGPURenderer {
             sp.drawIndexed(mod.indexCount, info.count, 0, 0, info.offset);
             calls++;
           }
+        }
+        if (playerMod && playerMod.indexCount > 0) {
+          sp.setVertexBuffer(0, playerMod.vb);
+          sp.setIndexBuffer(playerMod.ib, 'uint32');
+          sp.drawIndexed(playerMod.indexCount, 1, 0, 0, playerSlotIdx);
+          calls++;
         }
         sp.end();
       }
@@ -705,13 +774,12 @@ export class WebGPURenderer {
       }],
       depthStencilAttachment: {
         view: this.depthMsaaView,
-        depthClearValue: 0.0, // Reversed-Z far plane = 0.0!
+        depthClearValue: 0.0,
         depthLoadOp: 'clear',
         depthStoreOp: 'discard',
       },
     });
 
-    // 3A. Static Opaque World (Islands, Runways, 370 Taxiways, T1, Control Tower, Sky Gate Bridge R, 134 Buildings)
     mainPass.setPipeline(this.pipePbrOpaque);
     mainPass.setBindGroup(0, this.bgFramePbr);
     const stOpaque = this.staticLayers[0];
@@ -723,7 +791,6 @@ export class WebGPURenderer {
       calls++;
     }
 
-    // 3B. GPU-Instanced Dynamic Entities (B787, A350, B777, Peach A320, Trains, Buses, GSE, Ships, 220+ Humans!)
     mainPass.setBindGroup(1, this.bgInstancedOpaque);
     for (let m = 0; m < this.dynModels.length; m++) {
       const info = this.drawInfos[m];
@@ -734,6 +801,12 @@ export class WebGPURenderer {
         mainPass.drawIndexed(mod.indexCount, info.count, 0, 0, info.offset);
         calls++;
       }
+    }
+    if (playerMod && playerMod.indexCount > 0) {
+      mainPass.setVertexBuffer(0, playerMod.vb);
+      mainPass.setIndexBuffer(playerMod.ib, 'uint32');
+      mainPass.drawIndexed(playerMod.indexCount, 1, 0, 0, playerSlotIdx);
+      calls++;
     }
 
     // 3C. Physical Osaka Bay Ocean Surface

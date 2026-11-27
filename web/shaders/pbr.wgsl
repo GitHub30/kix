@@ -16,6 +16,9 @@ struct InstanceData {
 
 @group(0) @binding(1) var shadow_tex: texture_depth_2d_array;
 @group(0) @binding(2) var shadow_cmp: sampler_comparison;
+@group(0) @binding(3) var livery_tex: texture_2d_array<f32>;
+@group(0) @binding(4) var livery_pbr_tex: texture_2d_array<f32>;
+@group(0) @binding(5) var livery_samp: sampler;
 
 @group(1) @binding(0) var<uniform> u_draw: DrawParams;
 @group(1) @binding(1) var<storage, read> instances: array<InstanceData>;
@@ -37,6 +40,8 @@ struct VertOut {
     @location(4) color_ao: vec4<f32>,
     @location(5) @interpolate(flat) mat_data: u32,
     @location(6) @interpolate(flat) inst_emissive: f32,
+    @location(7) @interpolate(flat) inst_livery: u32,
+    @location(8) @interpolate(flat) inst_gear: f32,
 };
 
 @vertex
@@ -45,6 +50,8 @@ fn vs_pbr(in: VertIn, @builtin(instance_index) inst_id: u32) -> VertOut {
     var rel_pos: vec3<f32>;
     var world_n: vec3<f32>;
     var inst_em = 0.0;
+    var inst_liv = 0u;
+    var inst_gr = 0.0;
 
     if (u_draw.is_instanced == 0u) {
         rel_pos = in.pos - u_frame.cam_pos.xyz;
@@ -53,10 +60,11 @@ fn vs_pbr(in: VertIn, @builtin(instance_index) inst_id: u32) -> VertOut {
         let inst = instances[inst_id];
         let anim = animate_human_local(in.pos, in.norm, in.mat_data, inst.extra);
         rel_pos = (inst.model * vec4<f32>(anim[0], 1.0)).xyz;
-        // Upper 3x3 rotation-scale matrix (uniform scale = 1.0 for all our models)
         let rot = mat3x3<f32>(inst.model[0].xyz, inst.model[1].xyz, inst.model[2].xyz);
         world_n = normalize(rot * anim[1]);
         inst_em = inst.extra.y;
+        inst_liv = u32(clamp(floor(inst.extra.z + 0.5), 0.0, 9.0));
+        inst_gr = inst.extra.w;
     }
 
     out.clip_pos = u_frame.view_proj_rtc * vec4<f32>(rel_pos, 1.0);
@@ -67,6 +75,8 @@ fn vs_pbr(in: VertIn, @builtin(instance_index) inst_id: u32) -> VertOut {
     out.color_ao = unpack_u32_unorm(in.color);
     out.mat_data = in.mat_data;
     out.inst_emissive = inst_em;
+    out.inst_livery = inst_liv;
+    out.inst_gear = inst_gr;
     return out;
 }
 
@@ -136,18 +146,40 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
     let dist = length(in.rel_pos);
     let wp = in.world_pos;
     // Compute derivatives in uniform control flow (strict WebGPU WGSL uniformity requirement)
-    let fw_uv = max(fwidth(in.uv), vec2<f32>(0.002));
+    let duv_dx = dpdx(in.uv);
+    let duv_dy = dpdy(in.uv);
+    let fw_uv = max(abs(duv_dx) + abs(duv_dy), vec2<f32>(0.002));
 
     let part_byte = (in.mat_data >> 24u) & 0xFFu;
     let dusk_lights = clamp(night + smoothstep(0.22, -0.02, u_frame.sun_dir.y) * 0.78, 0.0, 1.0);
 
-    // Fast path for dedicated aviation lights, glowing signs & dusk/night streetlamps (MAT_EMISSIVE = 12)
+    // Fast path for dedicated aviation lights, glowing signs, aircraft strobes/exhaust & night streetlamps (MAT_EMISSIVE = 12)
     if (mat_id == 12u || u_draw.pass_mode == 2u) {
+        if (u_draw.is_instanced == 1u && part_byte == 23u) {
+            // Subtle inner turbine exhaust glow (stays sleek dark metallic by day, glows warm amber-blue at high throttle/dusk!)
+            let thr = clamp((in.inst_emissive - 0.45) / 0.55, 0.0, 1.0);
+            let ex_base = vec3<f32>(0.08, 0.09, 0.11);
+            let ex_glow = mix(vec3<f32>(0.95, 0.42, 0.12), vec3<f32>(0.42, 0.68, 1.0), thr * 0.35) * (thr * mix(0.45, 3.6, dusk_lights));
+            return vec4<f32>(apply_aerial_perspective(ex_base + ex_glow, in.rel_pos), 1.0);
+        }
+        if (u_draw.is_instanced == 1u && part_byte == 24u) {
+            // Crisp aviation double-flash wingtip strobes & red anti-collision beacons!
+            let cyc = fract(u_frame.cam_pos.w * 0.85 + f32(in.inst_livery) * 0.17);
+            let flash = step(cyc, 0.06) + step(0.12, cyc) * step(cyc, 0.18);
+            let st_col = albedo * mix(0.6, mix(6.5, 24.0, dusk_lights), clamp(flash, 0.0, 1.0));
+            return vec4<f32>(apply_aerial_perspective(st_col, in.rel_pos), 1.0);
+        }
+        if (u_draw.is_instanced == 1u && part_byte == 20u) {
+            // Retractable nose-gear LED taxi/landing headlight (automatically turns off when retracted!)
+            let gear_on = step(in.inst_gear, 0.25);
+            let head_col = albedo * mix(1.6, 8.5, dusk_lights) * gear_on;
+            return vec4<f32>(apply_aerial_perspective(head_col, in.rel_pos), 1.0);
+        }
         // Streetlamps & night-only strips pack emissive_str <= 0.78 so they stay natural metallic/off during bright midday!
         let is_night_lamp = step(emissive_str, 0.79) * step(0.50, emissive_str);
         let day_gate = mix(1.0, smoothstep(0.05, 0.35, dusk_lights), is_night_lamp);
-        let base_day_col = mix(albedo * 1.45, vec3<f32>(0.52, 0.56, 0.60), is_night_lamp * (1.0 - day_gate));
-        let glow_mult = mix(1.35, 22.0, dusk_lights) * max(emissive_str, 0.50) * day_gate;
+        let base_day_col = mix(albedo * 1.15, vec3<f32>(0.52, 0.56, 0.60), is_night_lamp * (1.0 - day_gate));
+        let glow_mult = mix(0.92, 9.5, dusk_lights) * max(emissive_str, 0.50) * day_gate;
         let em_col = mix(base_day_col, albedo * glow_mult, max(day_gate, step(0.80, emissive_str)));
         let final_em = apply_aerial_perspective(em_col, in.rel_pos);
         return vec4<f32>(final_em, 1.0);
@@ -241,25 +273,34 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
         let dist_fade = 1.0 - smoothstep(100.0, 560.0, dist);
         N = normalize(N + vec3<f32>(rib * 0.065 * dist_fade, 0.0, -rib * 0.055 * dist_fade));
     } else if (mat_id == 7u || mat_id == 15u) {
-        // MAT_GLASS & MAT_GLASS_TRANS: Architectural curtain wall glazing + mullions + rich warm glowing interiors at dusk/night!
-        let gx = fract(in.uv.x / 2.4);
-        let gy = fract(in.uv.y / 3.8);
-        let cell = floor(vec2<f32>(in.uv.x / 2.4, in.uv.y / 3.8));
-        let fw = max(fw_uv / vec2<f32>(2.4, 3.8), vec2<f32>(0.01));
-        let frame_x = smoothstep(0.0, fw.x + 0.035, gx) * smoothstep(0.0, fw.x + 0.035, 1.0 - gx);
-        let frame_y = smoothstep(0.0, fw.y + 0.045, gy) * smoothstep(0.0, fw.y + 0.045, 1.0 - gy);
-        let is_glass = frame_x * frame_y;
-        let room_rnd = hash21(cell + floor(wp.xz * 0.02));
-        let lit_room = step(0.24, room_rnd) * (0.16 + 0.84 * dusk_lights);
-        let room_warmth = mix(vec3<f32>(1.0, 0.80, 0.46), vec3<f32>(0.90, 0.95, 1.0), hash21(cell + 19.3));
-        emissive_add = room_warmth * lit_room * is_glass * mix(0.24, 4.6, dusk_lights);
-        albedo = mix(vec3<f32>(0.18, 0.21, 0.24), albedo * (0.80 + 0.22 * room_rnd), is_glass);
-        rough = mix(0.38, 0.055, is_glass);
-        metal = mix(0.75, 0.16, is_glass);
-        if (mat_id == 15u || u_draw.pass_mode == 1u) {
-            let ndv = max(dot(N, V), 0.0);
-            let fres = 0.08 + 0.86 * pow(1.0 - ndv, 4.0);
-            alpha = mix(0.95, clamp(fres * 0.66 + 0.22, 0.20, 0.88), is_glass);
+        if (u_draw.is_instanced == 1u) {
+            // Sleek dark reflective aviation cockpit glass (subtle warm instrument hint at night, never opaque tan!)
+            albedo = vec3<f32>(0.015, 0.028, 0.048);
+            rough = 0.04;
+            metal = 0.22;
+            clearcoat = 1.0;
+            emissive_add = vec3<f32>(0.95, 0.65, 0.30) * dusk_lights * 0.035;
+        } else {
+            // MAT_GLASS & MAT_GLASS_TRANS: Architectural curtain wall glazing + crisp warm glowing interiors at dusk/night!
+            let gx = fract(in.uv.x / 2.4);
+            let gy = fract(in.uv.y / 3.8);
+            let cell = floor(vec2<f32>(in.uv.x / 2.4, in.uv.y / 3.8));
+            let fw = max(fw_uv / vec2<f32>(2.4, 3.8), vec2<f32>(0.01));
+            let frame_x = smoothstep(0.0, fw.x + 0.035, gx) * smoothstep(0.0, fw.x + 0.035, 1.0 - gx);
+            let frame_y = smoothstep(0.0, fw.y + 0.045, gy) * smoothstep(0.0, fw.y + 0.045, 1.0 - gy);
+            let is_glass = frame_x * frame_y;
+            let room_rnd = hash21(cell + floor(wp.xz * 0.02));
+            let lit_room = step(0.24, room_rnd) * (0.14 + 0.86 * dusk_lights);
+            let room_warmth = mix(vec3<f32>(1.0, 0.78, 0.44), vec3<f32>(0.90, 0.94, 1.0), hash21(cell + 19.3));
+            emissive_add = room_warmth * lit_room * is_glass * mix(0.16, 0.88, dusk_lights);
+            albedo = mix(vec3<f32>(0.18, 0.21, 0.24), albedo * (0.80 + 0.22 * room_rnd), is_glass);
+            rough = mix(0.38, 0.055, is_glass);
+            metal = mix(0.75, 0.16, is_glass);
+            if (mat_id == 15u || u_draw.pass_mode == 1u) {
+                let ndv = max(dot(N, V), 0.0);
+                let fres = 0.08 + 0.86 * pow(1.0 - ndv, 4.0);
+                alpha = mix(0.95, clamp(fres * 0.66 + 0.22, 0.20, 0.88), is_glass);
+            }
         }
     } else if (mat_id == 9u) {
         // MAT_SOLAR: KIX Mega Solar dark charcoal-navy photovoltaic slate + crisp silver aluminum frame lines!
@@ -271,11 +312,35 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
         clearcoat = 0.82;
     } else if (mat_id == 10u) {
         // MAT_AIRCRAFT: Glossy aerospace clearcoat livery + subtle fuselage panel lines!
-        clearcoat = 0.92;
+        clearcoat = 0.72;
         let panel_line = smoothstep(0.0, 0.025, fract(in.uv.y * 16.0));
         albedo *= mix(0.95, 1.0, panel_line);
         if (in.inst_emissive > 0.5 && emissive_str > 0.3) {
             emissive_add = albedo * 5.2;
+        }
+    } else if (mat_id == 16u) {
+        // MAT_AIRCRAFT_LIVERY: AAA 2048x1024 per-airline PBR livery + mica-gold enamel + recessed glowing cabin windows!
+        let layer = i32(in.inst_livery);
+        let liv_col = textureSampleGrad(livery_tex, livery_samp, in.uv, layer, duv_dx, duv_dy);
+        let liv_pbr = textureSampleGrad(livery_pbr_tex, livery_samp, in.uv, layer, duv_dx, duv_dy);
+        albedo = liv_col.rgb;
+        metal = clamp(liv_pbr.r, 0.04, 0.92);
+        rough = clamp(liv_pbr.g, 0.04, 0.85);
+        let win_glow = liv_pbr.b;
+        clearcoat = mix(0.68, 0.36, metal);
+        // Subtle riveted skin micro-grain visible only at extreme 1mm close-up
+        let micro_skin = 0.985 + 0.025 * value_noise(in.uv * 420.0);
+        albedo *= mix(1.0, micro_skin, 1.0 - smoothstep(15.0, 75.0, dist));
+        // Warm cozy passenger cabin window interior lights glowing crisply at dusk & night!
+        if (win_glow > 0.05) {
+            let cabin_warm = vec3<f32>(1.0, 0.82, 0.50);
+            emissive_add = cabin_warm * win_glow * mix(0.03, 1.38, dusk_lights);
+            clearcoat = 0.95;
+        }
+        // Authentic airline vertical-stabilizer night logo floodlight (tail fin UV: x < 0.50, y > 0.625)!
+        if (dusk_lights > 0.05 && in.uv.x < 0.50 && in.uv.y > 0.625) {
+            let v_grad = smoothstep(0.62, 0.98, in.uv.y);
+            emissive_add += albedo * dusk_lights * (0.18 + 0.24 * v_grad);
         }
     } else if (mat_id == 13u) {
         // MAT_HIGHWAY: 6-lane Sky Gate Bridge R / 4F Viaduct with crisp dashed white lane lines!
@@ -336,8 +401,8 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
 
     // 2nd Layer Clearcoat (Aircraft glossy enamel & Solar glass)
     if (clearcoat > 0.01 && ndl > 0.0) {
-        let cc_d = d_ggx(ndh, 0.06);
-        let cc_g = g_smith(ndv, ndl, 0.06);
+        let cc_d = d_ggx(ndh, 0.08);
+        let cc_g = g_smith(ndv, ndl, 0.08);
         let cc_f = f_schlick(vdh, vec3<f32>(0.04));
         direct += clearcoat * (cc_d * cc_g * cc_f) / (4.0 * ndv * ndl + 0.001) * ndl;
     }
@@ -345,22 +410,25 @@ fn fs_pbr(in: VertOut) -> @location(0) vec4<f32> {
     let shadow = eval_shadow(in.rel_pos, N);
     let sun_lit = direct * u_frame.sun_color.rgb * shadow;
 
-    // Hemisphere + Analytical Sky IBL Reflection
+    // Hemisphere + Analytical Sky IBL Reflection with realistic sunlit concrete/bay ground bounce!
     let R = reflect(-V, N);
     let sky_up = eval_sky_radiance(vec3<f32>(N.x, max(N.y, 0.08), N.z));
-    let ground_bounce = mix(vec3<f32>(0.06, 0.075, 0.095), u_frame.sky_horizon.rgb * 0.32, 0.5) * (1.0 - night * 0.90);
+    let sunlit_day = 1.0 - night * 0.94;
+    let ground_bounce = mix(vec3<f32>(0.24, 0.25, 0.27), u_frame.sky_horizon.rgb * 0.52, 0.45) * sunlit_day;
     let hemi_irrad = mix(ground_bounce, sky_up, N.y * 0.5 + 0.5);
 
-    let refl_sharp = eval_sky_radiance(R);
-    let refl_rough = mix(u_frame.sky_horizon.rgb, u_frame.sky_zenith.rgb, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
+    let refl_sky = eval_sky_radiance(vec3<f32>(R.x, max(R.y, 0.02), R.z));
+    let refl_gnd = mix(ground_bounce * 1.35, u_frame.sky_horizon.rgb * 0.54, exp(min(R.y, 0.0) * 4.5));
+    let refl_sharp = select(refl_sky, refl_gnd, R.y < 0.0);
+    let refl_rough = mix(ground_bounce * 1.15, u_frame.sky_zenith.rgb, clamp(R.y * 0.5 + 0.5, 0.0, 1.0));
     let env_spec = mix(refl_sharp, refl_rough, rough * rough);
     let F_ibl = f_schlick_rough(ndv, f0, rough);
     let kd_ibl = (vec3<f32>(1.0) - F_ibl) * (1.0 - metal);
 
-    var ambient = (kd_ibl * albedo * hemi_irrad * 0.72 + F_ibl * env_spec * (1.0 - rough * 0.58)) * baked_ao;
+    var ambient = (kd_ibl * albedo * hemi_irrad * 0.78 + F_ibl * env_spec * (1.0 - rough * 0.55)) * baked_ao;
     if (clearcoat > 0.01) {
-        let cc_f_ibl = f_schlick_rough(ndv, vec3<f32>(0.04), 0.06);
-        ambient += clearcoat * cc_f_ibl * refl_sharp * 0.85 * baked_ao;
+        let cc_f_ibl = f_schlick_rough(ndv, vec3<f32>(0.04), 0.08);
+        ambient += clearcoat * cc_f_ibl * refl_sharp * 0.72 * baked_ao;
     }
 
     // Airport-local UV coordinates for T1 interior warm architectural uplighting & Night Apron Floodlight Pools!

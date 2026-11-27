@@ -132,16 +132,39 @@ fn unpack_u32_unorm(v: u32) -> vec4<f32> {
     ) / 255.0;
 }
 
-/// Limb articulation for non-voxel human meshes (mat_id == 11) in local space before instance transform.
-/// Parts 13 (left wand) & 14 (right wand) inherit exact arm rotation so wands NEVER detach from hands!
+/// Limb articulation for non-voxel humans (mat_id == 11) + retractable landing gear (part 20) & jet exhaust (part 23) for aircraft!
 fn animate_human_local(pos_in: vec3<f32>, norm_in: vec3<f32>, mat_data: u32, extra: vec4<f32>) -> array<vec3<f32>, 2> {
     let mat_id = mat_data & 0xFFu;
+    let part = (mat_data >> 24u) & 0xFFu;
     var p = pos_in;
     var n = norm_in;
+
+    // Retractable aircraft landing gear (part == 20u): tucks smoothly up inside fuselage/wing wheel wells when extra.w -> 1.0!
+    if (mat_id != 11u && part == 20u) {
+        let retract = clamp(extra.w, 0.0, 1.0);
+        if (retract > 0.001) {
+            let belly_center = vec3<f32>(0.0, 4.4, p.z);
+            let s = max(1.0 - retract * 0.96, 0.02);
+            p = mix(p, belly_center + (p - belly_center) * s + vec3<f32>(0.0, 1.2, 0.0), retract);
+        }
+        return array<vec3<f32>, 2>(p, n);
+    }
+
+    // Throttle-reactive aircraft jet engine exhaust cone (part == 23u): collapses cleanly when idle/parked!
+    if (mat_id == 12u && part == 23u) {
+        let thr = clamp((extra.y - 0.30) / 0.70, 0.0, 1.0);
+        if (thr < 0.02) {
+            p = vec3<f32>(0.0, 4.5, 0.0); // Collapse inside fuselage when parked/idle
+        } else {
+            let pulse = 0.92 + 0.14 * sin(extra.x * 38.0);
+            p.z -= (thr * 1.45 * pulse) * step(p.z, 2.0);
+        }
+        return array<vec3<f32>, 2>(p, n);
+    }
+
     if (mat_id != 11u || extra.w < 0.5) {
         return array<vec3<f32>, 2>(p, n);
     }
-    let part = (mat_data >> 24u) & 0xFFu;
     let phase = extra.x;
     let mode = extra.w; // 1.0 = walk cycle, 2.0 = marshaller waving wands
     let is_l_arm = (part == 3u) || (part == 13u);
@@ -150,7 +173,6 @@ fn animate_human_local(pos_in: vec3<f32>, norm_in: vec3<f32>, mat_data: u32, ext
     if (mode < 1.5) {
         let swing = sin(phase);
         let bob = abs(swing) * 0.025;
-        // Keep ground contact AO disc strictly anchored on ground (y > 0.02m lifts with stride)
         if (p.y > 0.02) {
             p.y += bob;
         }
@@ -174,7 +196,6 @@ fn animate_human_local(pos_in: vec3<f32>, norm_in: vec3<f32>, mat_data: u32, ext
             n = vec3<f32>(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
         }
     } else {
-        // Airport Ramp Marshaller: energetic inward beckoning wave of both arms AND locked glowing wands!
         if (is_l_arm || is_r_arm) {
             let sgn = select(1.0, -1.0, is_l_arm);
             let wave = (sin(phase) * 0.5 + 0.5) * 0.38;

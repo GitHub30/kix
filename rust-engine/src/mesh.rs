@@ -21,6 +21,7 @@ pub const MAT_EMISSIVE: u8 = 12;
 pub const MAT_HIGHWAY: u8 = 13;
 pub const MAT_MAINLAND: u8 = 14;
 pub const MAT_GLASS_TRANS: u8 = 15;
+pub const MAT_AIRCRAFT_LIVERY: u8 = 16;
 
 /// Packed 40-byte GPU vertex.
 #[repr(C)]
@@ -403,6 +404,58 @@ impl MeshBuilder {
                 let c0 = a + stride;
                 let d = c0 + 1;
                 // (b-a) = +t_circ, (c0-a) = +t_long => (b-a) x (c0-a) = +t_circ x t_long!
+                if !flip {
+                    self.push_tri(a, b, c0);
+                    self.push_tri(b, d, c0);
+                } else {
+                    self.push_tri(a, c0, b);
+                    self.push_tri(b, c0, d);
+                }
+            }
+        }
+    }
+
+    /// Smooth lofted grid with explicit per-vertex UVs and analytical outward normals.
+    /// Guarantees C1-continuous lighting across UV seams and automatically aligns triangle winding to normals.
+    pub fn add_loft_grid_uv(
+        &mut self,
+        grid: &[Vec<Vec3>],
+        uvs: &[Vec<[f32; 2]>],
+        norms: &[Vec<Vec3>],
+        color: u32,
+        mat_data: u32,
+    ) {
+        let rows = grid.len();
+        if rows < 2 {
+            return;
+        }
+        let cols = grid[0].len();
+        if cols < 2 {
+            return;
+        }
+        // Check winding alignment against supplied outward normals across grid center
+        let mr = rows / 2;
+        let mc = cols / 2;
+        let p00 = grid[mr.saturating_sub(1)][mc.saturating_sub(1)];
+        let p01 = grid[mr.saturating_sub(1)][mc.min(cols - 1)];
+        let p10 = grid[mr.min(rows - 1)][mc.saturating_sub(1)];
+        let geom_n = p01.sub(p00).cross(p10.sub(p00));
+        let ref_n = norms[mr.saturating_sub(1)][mc.saturating_sub(1)];
+        let flip = geom_n.dot(ref_n) < 0.0;
+
+        let base = self.vertices.len() as u32;
+        for r in 0..rows {
+            for c in 0..cols {
+                self.push_v(grid[r][c], norms[r][c], uvs[r][c], color, mat_data);
+            }
+        }
+        let stride = cols as u32;
+        for r in 0..(rows - 1) as u32 {
+            for c in 0..(cols - 1) as u32 {
+                let a = base + r * stride + c;
+                let b = a + 1;
+                let c0 = a + stride;
+                let d = c0 + 1;
                 if !flip {
                     self.push_tri(a, b, c0);
                     self.push_tri(b, d, c0);

@@ -538,7 +538,9 @@ fn build_runways_and_lights(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder
             }
         }
 
-        // High-Intensity Runway Edge Lights & Centerline Lights (crisp sparkling ribbons from 1520m aerial night view!)
+        // Realistic 1mm-scale ICAO High-Intensity Runway Edge Lights & Semi-Flush Centerline Lights!
+        let post_col = pack_rgba8(48, 52, 58, 255);
+        let post_mat = pack_mat(MAT_TRUSS, 0.50, 0.65, 0.0);
         let n_edge = (len / 42.0) as usize;
         for k in 1..n_edge {
             let d_m = k as f64 * 42.0;
@@ -550,15 +552,16 @@ fn build_runways_and_lights(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder
                 pack_rgba8(255, 252, 236, 255)
             };
             for &sgn in &[-1.0, 1.0] {
-                let lp = cp.add(right.scale(sgn * (hw + 1.8))).add(Vec3::new(0.0, elev + 0.92, 0.0));
-                emissive.add_ellipsoid(lp, 1.75, 0.95, 1.75, 4, 3, 0.0, std::f64::consts::PI, ecol, light_mat);
+                let base_p = cp.add(right.scale(sgn * (hw + 2.2))).add(Vec3::new(0.0, elev + 0.24, 0.0));
+                opaque.add_tube(base_p, base_p.add(Vec3::new(0.0, 0.26, 0.0)), 0.07, 0.055, 6, true, post_col, post_mat);
+                emissive.add_ellipsoid(base_p.add(Vec3::new(0.0, 0.32, 0.0)), 0.14, 0.13, 0.14, 8, 5, 0.0, std::f64::consts::PI, ecol, light_mat);
             }
-            let clp = cp.add(Vec3::new(0.0, elev + 0.62, 0.0));
-            emissive.add_ellipsoid(clp, 1.35, 0.58, 1.35, 4, 3, 0.0, std::f64::consts::PI, ecol, light_mat);
+            let clp = cp.add(Vec3::new(0.0, elev + 0.32, 0.0));
+            emissive.add_ellipsoid(clp, 0.13, 0.055, 0.13, 6, 4, 0.0, std::f64::consts::PI, ecol, light_mat);
         }
     }
 
-    // Vivid Sapphire-Blue Taxiway Edge Lights along main taxiways (visible at night from aerial view!)
+    // Crisp ICAO Sapphire-Blue Taxiway Edge Lights along main taxiways
     let tw_blue = pack_rgba8(48, 158, 255, 255);
     for (ti, &(start, len)) in TAXIWAY_RANGES.iter().enumerate() {
         if ti % 2 != 0 {
@@ -580,8 +583,8 @@ fn build_runways_and_lights(opaque: &mut MeshBuilder, emissive: &mut MeshBuilder
                 let f = (k as f64 + 0.5) / count as f64;
                 let cp = p0.lerp(p1, f);
                 for &sgn in &[-1.0, 1.0] {
-                    let lp = cp.add(right.scale(sgn * 12.2)).add(Vec3::new(0.0, elev + 0.68, 0.0));
-                    emissive.add_ellipsoid(lp, 1.05, 0.68, 1.05, 4, 3, 0.0, std::f64::consts::PI, tw_blue, light_mat);
+                    let lp = cp.add(right.scale(sgn * 12.2)).add(Vec3::new(0.0, elev + 0.36, 0.0));
+                    emissive.add_ellipsoid(lp, 0.14, 0.15, 0.14, 6, 4, 0.0, std::f64::consts::PI, tw_blue, light_mat);
                 }
             }
         }

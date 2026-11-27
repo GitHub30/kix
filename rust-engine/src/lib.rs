@@ -17,7 +17,7 @@ use map_data::{ORIGIN_LAT_DEG, ORIGIN_LON_DEG};
 use math::Vec3;
 use mesh::{MeshBuilder, Vertex};
 
-pub const NUM_DYNAMIC_MODELS: usize = 14;
+pub const NUM_DYNAMIC_MODELS: usize = 16;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -33,7 +33,7 @@ struct EngineState {
     dyn_models: Vec<MeshBuilder>,
     traffic: TrafficSim,
     humans: HumanSim,
-    // Per-frame packed GPU instance buffer (flat array across all 14 dynamic models)
+    // Per-frame packed GPU instance buffer (flat array across all 16 dynamic models)
     instances: Vec<InstanceData>,
     draw_infos: [ModelDrawInfo; NUM_DYNAMIC_MODELS],
     // Scratch buckets reused every frame to avoid allocations!
@@ -55,7 +55,7 @@ fn state_mut() -> &'static mut EngineState {
     unsafe { (*ENGINE.0.get()).as_mut().expect("init_world() must be called first") }
 }
 
-/// Build the entire 1mm-precision Kansai International Airport static world & all 14 individual dynamic 3D models.
+/// Build the entire 1mm-precision Kansai International Airport static world & all 16 individual dynamic 3D models.
 #[no_mangle]
 pub extern "C" fn init_world() -> u32 {
     let mut static_opaque = MeshBuilder::with_capacity(280_000, 620_000);
@@ -71,12 +71,12 @@ pub extern "C" fn init_world() -> u32 {
     // 3. 86.4m Control Tower + MLIT Office, Aeroplaza + Hotel Nikko, Station, 3,750m Sky Gate Bridge R, T2, 20 Fuel Tanks, Mega Solar, 134 OSM Buildings
     landmarks::build_landmarks(&mut static_opaque, &mut static_glass, &mut static_emissive);
 
-    // 4. All 14 Individual Ultra-Detailed Non-Voxel Dynamic 3D Models
+    // 4. All 16 Individual Ultra-Detailed Non-Voxel Dynamic 3D Models
     let dyn_models = vec![
-        build_b787_ana(),           // 0: Boeing 787-9 Dreamliner (ANA)
-        build_a350_jal(),           // 1: Airbus A350-900 (JAL, Zorro mask)
-        build_b777_heavy(),         // 2: Boeing 777-300ER Heavy
-        build_a320_peach(),         // 3: Airbus A320neo (Peach Aviation)
+        build_b787_ana(),           // 0: Boeing 787-9 Dreamliner (ANA, Singapore, Korean)
+        build_a350_jal(),           // 1: Airbus A350-900 (JAL, Vietnam Airlines, Cathay Pacific)
+        build_b777_heavy(),         // 2: Boeing 777-300ER Heavy (Emirates)
+        build_a320_peach(),         // 3: Airbus A321LR (Peach Aviation)
         build_gse_pushback(),       // 4: Pushback Towing Tractor
         build_airport_bus(),        // 5: Airport Limousine Bus
         build_express_train(false), // 6: JR West Haruka 281 Express
@@ -87,6 +87,8 @@ pub extern "C" fn init_world() -> u32 {
         build_human_traveler(),     // 11: Tourist Traveler w/ backpack
         build_human_pilot(),        // 12: Airline Pilot / Captain
         build_human_marshaller(),   // 13: Ramp Marshaller w/ helmet, earmuffs & glowing wands
+        build_a320_vietjet(),       // 14: Airbus A320 (VietJet Air)
+        build_b777f_fedex(),        // 15: Boeing 777F Freighter (FedEx Express)
     ];
 
     let total_tris = (static_opaque.indices.len()

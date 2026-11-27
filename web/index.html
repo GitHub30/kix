@@ -166,6 +166,7 @@
       </div>
 
       <div class="action-row">
+        <button id="btn-pilot-mode" type="button" class="icon-btn pilot-launch-btn" aria-pressed="false" aria-label="GTA6風 飛行機操縦モード">✈ 操縦</button>
         <button id="btn-toggle-hud" type="button" class="icon-btn" aria-pressed="false" aria-label="HUD表示切替">HUD</button>
         <button id="btn-fullscreen" type="button" class="icon-btn" aria-label="フルスクリーン横画面切替">全画面</button>
       </div>
@@ -198,6 +199,89 @@
         </div>
       </div>
     </nav>
+
+    <!-- GTA6-Style Aviation Flight HUD (Hidden via CSS display:none until Pilot Mode active -> 0ms CLS & 0ms TBT) -->
+    <section id="flight-hud" class="flight-hud" aria-label="航空機操縦フライトHUD">
+      <!-- Authentic 1st-Person Captain Flight Deck Windshield Frame, Glareshield & Glass Cockpit PFD/ND (visible ONLY in Cockpit mode!) -->
+      <div id="fh-cockpit-frame" class="fh-cockpit-frame" aria-hidden="true">
+        <div class="cp-overhead"></div>
+        <div class="cp-pillar-center"></div>
+        <div class="cp-pillar-left"></div>
+        <div class="cp-pillar-right"></div>
+        <div class="cp-hud-ladder">
+          <div class="cp-lad-row"><span>+10</span><i></i><i></i><span>+10</span></div>
+          <div class="cp-lad-row cp-lad-zero"><i></i><b></b><i></i></div>
+          <div class="cp-lad-row"><span>-10</span><i></i><i></i><span>-10</span></div>
+        </div>
+        <div class="cp-glareshield">
+          <div class="cp-mfd cp-pfd">
+            <span class="cp-mfd-hdr">PFD · ATTITUDE</span>
+            <span id="cp-pfd-data" class="cp-mfd-val">IAS 218 · ALT 738 FT</span>
+          </div>
+          <div class="cp-mcp-strip">MCP · LNAV · VNAV · A/T ARM · MANUAL GTA6 FLIGHT</div>
+          <div class="cp-mfd cp-nd">
+            <span class="cp-mfd-hdr">ND · RJBB OSAKA BAY</span>
+            <span id="cp-nd-data" class="cp-mfd-val">HDG 223° · GEAR UP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="fh-top-bar">
+        <span id="fh-airline" class="fh-badge">ANA · Boeing 787-9 (JA873A)</span>
+        <span id="fh-hdg" class="fh-hdg">HDG 051°</span>
+        <span id="fh-gear" class="fh-gear">GEAR DN</span>
+      </div>
+
+      <p id="fh-alert" class="fh-alert">RWY 06R READY</p>
+
+      <div class="fh-center-reticle" aria-hidden="true">
+        <div id="fh-horizon" class="fh-horizon">
+          <span class="fh-wing-l"></span>
+          <span class="fh-dot"></span>
+          <span class="fh-wing-r"></span>
+        </div>
+      </div>
+
+      <div class="fh-left-tape">
+        <span class="fh-tape-lbl">IAS</span>
+        <span id="fh-speed" class="fh-tape-val">000 KT</span>
+        <div class="fh-thr-wrap">
+          <div class="fh-thr-track"><div id="fh-thr-bar" class="fh-thr-bar"></div></div>
+          <span id="fh-thr-val" class="fh-thr-val">0%</span>
+        </div>
+      </div>
+
+      <div class="fh-right-tape">
+        <span class="fh-tape-lbl">ALT</span>
+        <span id="fh-alt" class="fh-tape-val">18 FT · 0 m</span>
+        <label for="fh-mobile-throttle" class="fh-mob-thr-lbl">THR</label>
+        <input id="fh-mobile-throttle" class="fh-mobile-thr" type="range" min="0" max="100" value="0" aria-label="スロットル出力">
+      </div>
+
+      <div class="fh-bottom-dock">
+        <div class="fh-controls-row">
+          <label for="fh-fleet-select" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;">操縦機体を選択</label>
+          <select id="fh-fleet-select" class="fh-select" aria-label="操縦する航空会社・機体を選択">
+            <option value="0">ANA · Boeing 787-9 (JA873A)</option>
+            <option value="1">JAL · Airbus A350-900 (JA14XJ)</option>
+            <option value="2">Peach · Airbus A321LR (JA902P)</option>
+            <option value="3">Vietnam Airlines · A350-900 (VN-A886)</option>
+            <option value="4">VietJet Air · Airbus A320 (VN-A695)</option>
+            <option value="5">Emirates · Boeing 777-300ER (A6-EGU)</option>
+            <option value="6">Singapore Airlines · B787-10 (9V-SCJ)</option>
+            <option value="7">Korean Air · B787-10 (HL8515)</option>
+            <option value="8">Cathay Pacific · A350-900 (B-LRA)</option>
+            <option value="9">FedEx Express · B777F (N879FD)</option>
+          </select>
+          <button id="btn-fh-rwy" type="button" class="pill-btn" aria-label="滑走路06Rから離陸">滑走路06R</button>
+          <button id="btn-fh-air" type="button" class="pill-btn" aria-label="大阪湾上空から飛行開始">上空飛行</button>
+          <button id="btn-fh-gear" type="button" class="pill-btn" aria-label="ランディングギア格納展開">ギア [G]</button>
+          <button id="btn-fh-cam" type="button" class="pill-btn" aria-label="フライトカメラ視点切替"><span id="fh-cam-mode">GTA6 チェイス</span> [C]</button>
+          <button id="btn-fh-exit" type="button" class="pill-btn fh-exit-btn" aria-label="操縦モードを終了">降機 [V]</button>
+        </div>
+        <p class="fh-key-hints">W/Shift: 推力上昇 · S/Ctrl/Space: 減速ブレーキ · ↑/↓: 機首下げ/上げ · A/D: 旋回/操舵 · Q/E: ラダー · ドラッグ: 360°視点</p>
+      </div>
+    </section>
 
     <!-- Mobile Dual-Joystick & Touch Look Controls (Pure CSS @media pointer: coarse visibility) -->
     <div id="mobile-controls" role="region" aria-label="モバイル操作コントローラー">
